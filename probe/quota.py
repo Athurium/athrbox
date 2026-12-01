@@ -203,11 +203,13 @@ def _codex_scan(roots, since):
     return raw, plan
 
 
-def antigravity_samples(paths, since):
-    """(raw samples, account hash or None, (epoch, plan_tier)) from the Antigravity tap. Only the samples of the
-    newest account are kept (a login switch would mix two accounts' windows). A bucket whose reset time is not
-    after the sample (the 1970 placeholder of an unused bucket) is no window."""
-    rows, acct, plan = [], (0, None), (0, None)
+def antigravity_samples(paths, since, now=None):
+    """(raw samples, account hash or None, (epoch, plan_tier)) from the Antigravity tap. Only the samples and the
+    plan of the newest account are kept (a login switch would mix two accounts). A bucket whose reset time is not
+    after the sample (the 1970 placeholder of an unused bucket) is no window. A line dated more than a day ahead
+    (a clock that was wrong, or a corrupt line) is skipped, so it cannot pin the account or plan."""
+    limit = (now or time.time()) + 86400
+    rows, acct, plans = [], (0, None), {}
     for p in paths:
         p = Path(p).expanduser()
         if not p.exists():
@@ -221,14 +223,14 @@ def antigravity_samples(paths, since):
                     q = smp.get("q") or {}
                 except (ValueError, KeyError, TypeError, AttributeError):
                     continue
-                if ts < since or not isinstance(q, dict):
+                if not since <= ts <= limit or not isinstance(q, dict):
                     continue
                 a = smp.get("a") if isinstance(smp.get("a"), str) and smp.get("a") else None
                 sid = smp.get("s") if isinstance(smp.get("s"), str) and smp.get("s") else None
                 if a and ts >= acct[0]:
                     acct = (ts, a)
-                if isinstance(smp.get("p"), str) and ts >= plan[0]:
-                    plan = (ts, smp["p"])
+                if a and isinstance(smp.get("p"), str) and ts >= plans.get(a, (0,))[0]:
+                    plans[a] = (ts, smp["p"])
                 for key, w in AGY_WINDOWS.items():
                     v = q.get(key)
                     if not isinstance(v, dict):
@@ -241,7 +243,7 @@ def antigravity_samples(paths, since):
                     if isinstance(f, (int, float)) and not isinstance(f, bool) and 0 <= f <= 1 and reset > ts:
                         rows.append((a, (ts, w, round((1 - f) * 100, 2), reset, sid)))
     raw = [r for a, r in rows if a == acct[1]]
-    return raw, acct[1], plan
+    return raw, acct[1], plans.get(acct[1], (0, None))
 
 
 def collect(cfg, days=8, now=None):
@@ -256,7 +258,7 @@ def collect_with_plans(cfg, days=8, now=None):
     since = (now or time.time()) - days * 86400
     salt = cfg.get("account_salt", "glassbox")
     raw, (codex_seen, codex_plan) = _codex_scan(cfg["codex_roots"], since)
-    agy_raw, agy_account, (agy_seen, agy_plan) = antigravity_samples(cfg.get("antigravity_quota_samples", []), since)
+    agy_raw, agy_account, (agy_seen, agy_plan) = antigravity_samples(cfg.get("antigravity_quota_samples", []), since, now)
     out, plans = [], []
     for agent, account, samples, (plan, seen) in (
             ("claude-code", claude_account(), claude_samples(cfg.get("claude_quota_samples", []), since), claude_plan()),
@@ -266,5 +268,9 @@ def collect_with_plans(cfg, days=8, now=None):
         out += [{"account": code, "agent": agent, "window": w, "usedPct": pct,
                  "resetsAt": _zulu(reset), "sampledAt": _zulu(t)} for t, w, pct, reset in samples]
         if plan and account:
-            plans.append({"account": code, "agent": agent, "plan": plan, "seenAt": _zulu(seen or now or time.time())})
+            try:
+                seen_at = _zulu(seen or now or time.time())
+            except (OverflowError, ValueError, OSError):        # an odd time never stops the push
+                seen_at = _zulu(now or time.time())
+            plans.append({"account": code, "agent": agent, "plan": plan, "seenAt": seen_at})
     return out, plans

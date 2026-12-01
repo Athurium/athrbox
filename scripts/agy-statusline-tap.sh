@@ -13,13 +13,16 @@
 #   {"ts":<unix>,"sample":{"s":<conversation_id>,"a":<sha256 of e-mail>,"p":<plan_tier>,
 #    "q":{<bucket>:{"remaining_fraction":…,"reset_time":"…"}}}}
 # reset_in_seconds is left out (it changes every call); a sample is written only
-# when the rest changes, or every 10 min otherwise.
-# Recording runs in the background and never blocks or breaks the statusline.
+# when the rest changes, or every 10 min otherwise. An unused bucket (remaining
+# fraction 1) moves its reset_time with every call, so that reset_time is not
+# compared. Without a sha256 tool nothing is recorded (no account key).
+# Recording runs in the background and never blocks or breaks the statusline
+# (GLASSBOX_TAP_SYNC=1 runs it in the foreground, for tests). The real command
+# gets the same stdin, less a trailing newline.
 
 input=$(cat)
 
-if [ -n "$GLASSBOX_DATA" ] && command -v jq >/dev/null 2>&1; then
-  (
+record() {
     em=$(printf '%s' "$input" | jq -r '.email // empty' 2>/dev/null)
     a=""
     if [ -n "$em" ]; then
@@ -27,6 +30,8 @@ if [ -n "$GLASSBOX_DATA" ] && command -v jq >/dev/null 2>&1; then
         a=$(printf '%s' "$em" | shasum -a 256 | cut -c1-64)
       elif command -v sha256sum >/dev/null 2>&1; then
         a=$(printf '%s' "$em" | sha256sum | cut -c1-64)
+      else
+        return 0
       fi
     fi
     rl=$(printf '%s' "$input" | jq -c --arg a "$a" '
@@ -36,19 +41,28 @@ if [ -n "$GLASSBOX_DATA" ] && command -v jq >/dev/null 2>&1; then
              | with_entries(select(.value | type == "object")
                             | .value |= {remaining_fraction, reset_time}))}
       else empty end' 2>/dev/null)
-    [ -n "$rl" ] || exit 0
-    mkdir -p "$GLASSBOX_DATA" 2>/dev/null || exit 0
+    [ -n "$rl" ] || return 0
+    key=$(printf '%s' "$rl" | jq -c '.q |= with_entries(if .value.remaining_fraction == 1 then .value.reset_time = null else . end)' 2>/dev/null)
+    [ -n "$key" ] || return 0
+    mkdir -p "$GLASSBOX_DATA" 2>/dev/null || return 0
     last="$GLASSBOX_DATA/.antigravity_quota.last"
     now=$(date +%s)
     if [ -f "$last" ]; then
-      read -r last_ts last_rl < "$last"
-      if [ "$last_rl" = "$rl" ] && [ $((now - ${last_ts:-0})) -lt 600 ]; then
-        exit 0
+      read -r last_ts last_key < "$last"
+      if [ "$last_key" = "$key" ] && [ $((now - ${last_ts:-0})) -lt 600 ]; then
+        return 0
       fi
     fi
     printf '{"ts":%s,"sample":%s}\n' "$now" "$rl" >> "$GLASSBOX_DATA/antigravity_quota.jsonl"
-    printf '%s %s\n' "$now" "$rl" > "$last"
-  ) >/dev/null 2>&1 &
+    printf '%s %s\n' "$now" "$key" > "$last"
+}
+
+if [ -n "$GLASSBOX_DATA" ] && command -v jq >/dev/null 2>&1; then
+  if [ -n "$GLASSBOX_TAP_SYNC" ]; then
+    record >/dev/null 2>&1
+  else
+    ( record ) >/dev/null 2>&1 &
+  fi
 fi
 
 printf '%s' "$input" | "$@"
