@@ -173,6 +173,68 @@ class QuotaTest(unittest.TestCase):
                     quota._read_json = old
                 self.assertEqual(plans[0]["seenAt"], "2027-01-15T08:00:00Z", odd)
 
+    def agy_file(self, d, rows):
+        p = Path(d) / "antigravity_quota.jsonl"
+        p.write_text("".join(json.dumps({"ts": ts, "sample": smp}) + "\n" for ts, smp in rows) + "not json\n")
+        return p
+
+    def test_antigravity_tap_samples_windows_plan_and_account(self):
+        q = lambda f5, fw: {"gemini-5h": {"remaining_fraction": f5, "reset_time": "2030-01-01T05:00:00Z"},
+                            "gemini-weekly": {"remaining_fraction": fw, "reset_time": "2030-01-07T00:00:00Z"},
+                            "3p-5h": {"remaining_fraction": 0.5, "reset_time": "2030-01-01T05:00:00Z"},
+                            "3p-weekly": {"remaining_fraction": 1, "reset_time": "1970-01-01T00:00:00Z"}}
+        t0 = 1_893_456_000      # 2030-01-01T00:00:00Z
+        with tempfile.TemporaryDirectory() as d:
+            p = self.agy_file(d, [
+                (t0, {"s": "c1", "a": "h_old", "p": "Old Plan", "q": q(0.1, 0.1)}),           # an earlier login: dropped
+                (t0 + 60, {"s": "c1", "a": "h_new", "p": "Pro", "q": q(1, 0.95665425)}),
+                (t0 + 120, {"s": "c1", "a": "h_new", "q": q(0.75, 0.9)}),                      # no plan in this one
+                (t0 + 180, {"s": "", "a": "h_new", "p": "Pro", "q": {"gemini-5h": {"remaining_fraction": 2, "reset_time": "2030-01-01T05:00:00Z"},
+                                                                     "gemini-weekly": {"remaining_fraction": 0.5, "reset_time": "soon"}}}),
+            ])
+            raw, acct, plan = quota.antigravity_samples([p, Path(d) / "missing.jsonl"], since=0)
+            self.assertEqual(acct, "h_new")
+            self.assertEqual(plan, (t0 + 180, "Pro"))
+            self.assertEqual(sorted((t - t0, w, u) for t, w, u, _r, _s in raw),
+                             [(60, "5h", 0), (60, "7d", 4.33), (120, "5h", 25.0), (120, "7d", 10.0)])     # 3p buckets, odd values skipped
+            self.assertEqual(quota.antigravity_samples([p], since=t0 + 1000), ([], None, (0, None)))
+
+    def test_antigravity_plan_and_windows_reach_the_report(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = self.agy_file(d, [(1_893_456_000, {"a": "h1", "p": "Google AI Pro", "q": {
+                "gemini-weekly": {"remaining_fraction": 0.5, "reset_time": "2030-01-07T00:00:00Z"}}})])
+            q, plans = quota.collect_with_plans({"codex_roots": [], "antigravity_quota_samples": [str(p)]}, now=1_893_456_100)
+            agy = [x for x in q if x["agent"] == "antigravity"]
+            self.assertEqual([(x["account"], x["window"], x["usedPct"]) for x in agy], [(quota.account_code("h1", "glassbox"), "7d", 50.0)])
+            self.assertIn({"account": quota.account_code("h1", "glassbox"), "agent": "antigravity", "plan": "Google AI Pro",
+                           "seenAt": "2030-01-01T00:00:00Z"}, plans)
+
+    def test_antigravity_tap_records_without_the_email_and_passes_input_through(self):
+        import shutil, subprocess, time as _t
+        if not (shutil.which("jq") and (shutil.which("shasum") or shutil.which("sha256sum"))):
+            self.skipTest("the tap needs jq and shasum")
+        tap = Path(__file__).resolve().parent.parent / "scripts" / "agy-statusline-tap.sh"
+        inp = json.dumps({"conversation_id": "c1", "email": "someone@example.org", "plan_tier": "Google AI Pro",
+                          "quota": {"gemini-5h": {"remaining_fraction": 0.5, "reset_time": "2030-01-01T05:00:00Z", "reset_in_seconds": 9}}})
+        with tempfile.TemporaryDirectory() as d:
+            for _ in range(2):          # the same values twice: one line
+                out = subprocess.run(["sh", str(tap), "cat"], input=inp, capture_output=True, text=True,
+                                     env={"PATH": "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin", "GLASSBOX_DATA": d}, timeout=20)
+                self.assertEqual(out.stdout, inp)
+                f = Path(d) / "antigravity_quota.jsonl"
+                for _ in range(50):
+                    if f.exists() and f.read_text():
+                        break
+                    _t.sleep(0.1)
+                _t.sleep(0.3)
+            lines = f.read_text().splitlines()
+            self.assertEqual(len(lines), 1)
+            self.assertNotIn("example.org", lines[0])
+            self.assertNotIn("reset_in_seconds", lines[0])
+            raw, acct, plan = quota.antigravity_samples([f], since=0)
+            self.assertRegex(acct, r"^[0-9a-f]{64}$")
+            self.assertEqual((plan[1], [r[2] for r in raw]), ("Google AI Pro", [50.0]))
+
     def test_account_code_is_salted_and_short(self):
         a = quota.account_code("user-123", "salt1")
         self.assertRegex(a, r"^a_[0-9a-f]{8}$")

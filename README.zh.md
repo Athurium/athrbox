@@ -20,7 +20,7 @@ tailnet 内有完整的私有视图，另有一份脱敏的公开快照，任何
 | | 数据 | 来源 |
 |---|---|---|
 | **AI 用量** | 按天、小时、模型和项目统计请求数、token、缓存命中和等价 API 费用 | 每台电脑上的 probe 读取本地 Claude Code、Codex 和 Antigravity 日志 |
-| **额度** | Claude（7 天 / 5 小时）与 Codex 窗口：已用百分比、重置时间、消耗节奏 | Claude statusline 采样、Codex 日志事件 |
+| **额度** | Claude（7 天 / 5 小时）、Codex 与 Antigravity 窗口及订阅套餐：已用百分比、重置时间、消耗节奏 | Claude 与 Antigravity statusline 采样、Codex 日志事件 |
 | **Agent 运行时** | 各机器上的 CLI 版本、运行中的进程、活跃会话 | Probe |
 | **代码活动** | 贡献热力图、提交记录、按星期和按小时的节奏 | GitHub API、Gitea API、本地 `git log` |
 | **机器** | CPU、内存、磁盘、运行时间、在线状态、24 小时历史 | [Beszel](https://beszel.dev) agent |

@@ -2,7 +2,8 @@
 
 Claude: the statusline tap (scripts/statusline-tap.sh) appends the statusline's
 `rate_limits` to a JSONL file. Codex: token_count events in its transcripts carry
-`rate_limits`. Idle sessions report stale (lower) values, and usage only grows within
+`rate_limits`. Antigravity: its statusline tap (scripts/agy-statusline-tap.sh) appends
+the `quota` buckets and `plan_tier`. Idle sessions report stale (lower) values, and usage only grows within
 one reset window, so each window is reported as a running maximum.
 
 The exception is a reset inside a window (the user resets the limit by hand: usage falls,
@@ -20,6 +21,9 @@ from pathlib import Path
 UTC = timezone.utc
 CLAUDE_WINDOWS = {"five_hour": "5h", "seven_day": "7d"}
 CODEX_WINDOWS = {300: "5h", 10080: "7d"}
+# Gemini models only; the "3p-5h" / "3p-weekly" buckets (third-party models in Antigravity) would share
+# the (account, agent, window) key, so they are not read.
+AGY_WINDOWS = {"gemini-5h": "5h", "gemini-weekly": "7d"}
 
 
 def _zulu(epoch):
@@ -199,22 +203,65 @@ def _codex_scan(roots, since):
     return raw, plan
 
 
+def antigravity_samples(paths, since):
+    """(raw samples, account hash or None, (epoch, plan_tier)) from the Antigravity tap. Only the samples of the
+    newest account are kept (a login switch would mix two accounts' windows). A bucket whose reset time is not
+    after the sample (the 1970 placeholder of an unused bucket) is no window."""
+    rows, acct, plan = [], (0, None), (0, None)
+    for p in paths:
+        p = Path(p).expanduser()
+        if not p.exists():
+            continue
+        with open(p, encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                try:
+                    rec = json.loads(line)
+                    ts = float(rec["ts"])
+                    smp = rec["sample"]
+                    q = smp.get("q") or {}
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    continue
+                if ts < since or not isinstance(q, dict):
+                    continue
+                a = smp.get("a") if isinstance(smp.get("a"), str) and smp.get("a") else None
+                sid = smp.get("s") if isinstance(smp.get("s"), str) and smp.get("s") else None
+                if a and ts >= acct[0]:
+                    acct = (ts, a)
+                if isinstance(smp.get("p"), str) and ts >= plan[0]:
+                    plan = (ts, smp["p"])
+                for key, w in AGY_WINDOWS.items():
+                    v = q.get(key)
+                    if not isinstance(v, dict):
+                        continue
+                    f = v.get("remaining_fraction")
+                    try:
+                        reset = _epoch(v["reset_time"])
+                    except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
+                        continue
+                    if isinstance(f, (int, float)) and not isinstance(f, bool) and 0 <= f <= 1 and reset > ts:
+                        rows.append((a, (ts, w, round((1 - f) * 100, 2), reset, sid)))
+    raw = [r for a, r in rows if a == acct[1]]
+    return raw, acct[1], plan
+
+
 def collect(cfg, days=8, now=None):
     return collect_with_plans(cfg, days, now)[0]
 
 
 def collect_with_plans(cfg, days=8, now=None):
     """(quota samples, plans). plans: one {"account", "agent", "plan", "seenAt"} per agent whose plan is
-    known here (CONTRACT §1.1 "套餐"); Antigravity keeps no plan on disk, so it has none. seenAt: when the
+    known here (CONTRACT §1.1 "套餐"); Antigravity's comes from its statusline tap. seenAt: when the
     plan was observed (Codex: its transcript line; Claude: the profile fetch, else now), so that between
     machines the newest observation wins, not the last report."""
     since = (now or time.time()) - days * 86400
     salt = cfg.get("account_salt", "glassbox")
     raw, (codex_seen, codex_plan) = _codex_scan(cfg["codex_roots"], since)
+    agy_raw, agy_account, (agy_seen, agy_plan) = antigravity_samples(cfg.get("antigravity_quota_samples", []), since)
     out, plans = [], []
     for agent, account, samples, (plan, seen) in (
             ("claude-code", claude_account(), claude_samples(cfg.get("claude_quota_samples", []), since), claude_plan()),
-            ("codex", codex_account(), _envelope(raw), (plan_label(codex_plan), codex_seen))):
+            ("codex", codex_account(), _envelope(raw), (plan_label(codex_plan), codex_seen)),
+            ("antigravity", agy_account, _envelope(agy_raw), (plan_label(agy_plan), agy_seen))):
         code = account_code(account, salt)
         out += [{"account": code, "agent": agent, "window": w, "usedPct": pct,
                  "resetsAt": _zulu(reset), "sampledAt": _zulu(t)} for t, w, pct, reset in samples]

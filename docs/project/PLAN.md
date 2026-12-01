@@ -12,7 +12,7 @@
 | 类别 | 数据 | 来源 |
 |---|---|---|
 | AI 用量 | 按请求的 Token、模型、API 等价费用，聚合到天 / 小时 / 项目 / 模型 | 各机探针读 Claude Code、Codex 的本地日志 |
-| AI 额度 | Claude（7 天 / 5 小时）、Codex（5 小时 / 周）用量百分比与重置时间 | Claude：statusline stdin 的 `rate_limits` 采样（`scripts/statusline-tap.sh`）；Codex：日志里的 `rate_limits` |
+| AI 额度 | Claude（7 天 / 5 小时）、Codex（5 小时 / 周）、Antigravity（5 小时 / 周）用量百分比与重置时间 | Claude：statusline stdin 的 `rate_limits` 采样（`scripts/statusline-tap.sh`）；Codex：日志里的 `rate_limits`；Antigravity：statusline stdin 的 `quota`（`scripts/agy-statusline-tap.sh`） |
 | Agent 运行时 | CLI 版本、运行中的进程、活跃会话数 | 各机探针 |
 | 代码活动 | GitHub 贡献热力图与提交、Gitea 提交、无远端的本地仓库提交 | GitHub API、Gitea API、探针扫描 git log |
 | 机器与服务 | 各机 CPU / 内存 / 磁盘 / 在线时长；容器状态；服务在线情况；tailnet 设备在线情况 | Beszel、Uptime Kuma、只读 Docker API、`tailscale status` |

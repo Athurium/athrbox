@@ -20,7 +20,7 @@ English · [中文](README.zh.md) · [日本語](README.ja.md)
 | | Data | Source |
 |---|---|---|
 | **AI usage** | Requests, tokens, cache hits and API-equivalent cost per day, hour, model and project | A probe on each computer reads the local Claude Code, Codex and Antigravity logs |
-| **Quotas** | Claude (7 days / 5 hours) and Codex windows: used %, reset time, pace | Claude statusline samples, Codex log events |
+| **Quotas** | Claude (7 days / 5 hours), Codex and Antigravity windows, with the subscription plan: used %, reset time, pace | Claude and Antigravity statusline samples, Codex log events |
 | **Agent runtimes** | CLI versions, running processes, active sessions per machine | Probe |
 | **Code activity** | Contribution heatmap, commit log, weekday and hour-of-day rhythm | GitHub API, Gitea API, local `git log` |
 | **Machines** | CPU, memory, disk, uptime, online state, 24-hour history | [Beszel](https://beszel.dev) agents |

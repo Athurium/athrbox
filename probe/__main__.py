@@ -14,6 +14,7 @@ Config (TOML, optional; defaults shown):
     codex_roots = ["~/.codex/sessions"]
     antigravity_roots = ["~/.gemini/antigravity-cli/conversations"]
     claude_quota_samples = []           # statusline tap output files (scripts/statusline-tap.sh)
+    antigravity_quota_samples = []      # Antigravity statusline tap output (scripts/agy-statusline-tap.sh)
     account_salt = "glassbox"           # use the same random value on every machine
     git_roots = []                      # directories holding repositories (one level deep)
     author_emails = []                  # only commits by these authors are reported
@@ -40,7 +41,7 @@ from . import local, logs, pricing, quota, report, state
 DEFAULTS = {"machine": "A", "tz": "Asia/Tokyo", "state": "~/.glassbox/probe.sqlite",
             "claude_roots": ["~/.claude/projects"], "codex_roots": ["~/.codex/sessions"],
             "antigravity_roots": ["~/.gemini/antigravity-cli/conversations"], "ssh_aliases": {},
-            "claude_quota_samples": [], "account_salt": "glassbox"}
+            "claude_quota_samples": [], "antigravity_quota_samples": [], "account_salt": "glassbox"}
 
 
 def load_config(path):

@@ -20,7 +20,7 @@ tailnet 内ではすべてを見られるプライベートビュー、外部に
 | | データ | ソース |
 |---|---|---|
 | **AI 使用量** | 日・時間・モデル・プロジェクト別のリクエスト数、トークン、キャッシュヒット、API 換算コスト | 各コンピューターの probe がローカルの Claude Code、Codex、Antigravity のログを読み取る |
-| **クォータ** | Claude（7 日 / 5 時間）と Codex のウィンドウ：使用率、リセット時刻、ペース | Claude statusline のサンプル、Codex のログイベント |
+| **クォータ** | Claude（7 日 / 5 時間）、Codex、Antigravity のウィンドウとサブスクリプションプラン：使用率、リセット時刻、ペース | Claude と Antigravity の statusline サンプル、Codex のログイベント |
 | **Agent ランタイム** | マシンごとの CLI バージョン、実行中のプロセス、アクティブなセッション | Probe |
 | **コード活動** | コントリビューションのヒートマップ、コミットログ、曜日別・時間帯別のリズム | GitHub API、Gitea API、ローカルの `git log` |
 | **マシン** | CPU、メモリ、ディスク、稼働時間、オンライン状態、24 時間の履歴 | [Beszel](https://beszel.dev) agent |

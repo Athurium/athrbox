@@ -117,9 +117,9 @@ button{font:inherit;color:inherit}
   .hero .val{font-size:28px}}
 
 /* quota */
-.qs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.qs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));row-gap:var(--s4)}
 .qs>article{padding:0 18px;border-left:1px solid var(--line-soft);min-width:0}
-.qs>article:first-child{padding-left:0;border-left:0}
+.qs>article:nth-child(3n+1){padding-left:0;border-left:0}   /* each row starts flush (more than 3 windows wrap) */
 .qh{display:flex;justify-content:space-between;align-items:baseline;gap:var(--s2)}
 .qh b{font-weight:500;color:var(--ink-2);display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .qh .val{font-size:22px}

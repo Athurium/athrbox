@@ -108,6 +108,8 @@ Expect `pushed: {"ok": true, ...}`. `hub refused (401)` = wrong token or machine
 
 Optional, macOS only: the Claude Code quota samples come from `scripts/statusline-tap.sh` wrapped around the statusline command and configured via `claude_quota_samples`. That edits `~/.claude/settings.json`: **ASK THE USER FIRST**, back the file up, and describe the rollback.
 
+Optional, macOS / Linux: Antigravity's quota windows and plan come the same way from `scripts/agy-statusline-tap.sh` (needs `jq` and `shasum` or `sha256sum`). Copy it next to the CLI config, wrap `statusLine.command` in `~/.gemini/antigravity-cli/settings.json` as `GLASSBOX_DATA=<dir> sh <copy of the tap> <original command>`, and set `antigravity_quota_samples = ["<dir>/antigravity_quota.jsonl"]`. Same rule: **ASK THE USER FIRST**, back the file up, rollback = restore the backup. The tap writes a sha256 of the login e-mail, never the e-mail. The new account's hash shows up as an `unnamed-account` warning on the private page; give it a code in hub `[accounts]` and in the public `codes`.
+
 ## 4. Schedule: every 15 minutes
 
 ### macOS (launchd)
