@@ -124,10 +124,15 @@ def apply(conn, machine, rep, now=None):
                 pl = _dict(pl, f"plans[{i}]")
                 label = pl.get("plan")
                 if not (isinstance(label, str) and PLAN.fullmatch(label)):
-                    continue                    # an odd label is dropped, never the report
-                conn.execute("INSERT INTO plans(account, agent, plan, reported) VALUES(?,?,?,?) ON CONFLICT(account, agent) "
-                             "DO UPDATE SET plan=excluded.plan, reported=excluded.reported WHERE excluded.reported >= plans.reported",
-                             (_str(pl["account"], "account", 40), _agent(pl["agent"]), label, now.timestamp()))
+                    continue                    # an odd label is dropped (the stored one stays), never the report
+                try:                            # when the probe saw it; none or odd (an old probe): now. Never later than now.
+                    seen = min(_dt(pl["seenAt"], "seenAt"), now)
+                except (KeyError, Rejected):
+                    seen = now
+                # Between machines the newest observation wins (one may still see an old plan in older transcripts).
+                conn.execute("INSERT INTO plans(account, agent, plan, seen) VALUES(?,?,?,?) ON CONFLICT(account, agent) "
+                             "DO UPDATE SET plan=excluded.plan, seen=excluded.seen WHERE excluded.seen >= plans.seen",
+                             (_str(pl["account"], "account", 40), _agent(pl["agent"]), label, seen.timestamp()))
             if "runtimes" in rep:
                 rts = [_dict(r, "runtime") for r in _list(rep["runtimes"], "runtimes")]
                 conn.execute("DELETE FROM runtimes WHERE machine=?", (machine,))

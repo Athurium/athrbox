@@ -134,7 +134,7 @@ class QuotaTest(unittest.TestCase):
     def test_plan_labels_are_generic_and_checked(self):
         for raw, want in (("pro", "Pro"), ("self_serve_business_x", "Business X"), ("Ultra", "Ultra"),
                           ("team_plus", "Team Plus"), (None, None), (7, None), ("", None), ("a<b>", None),
-                          ("x" * 60, "X" + "x" * 39)):
+                          ("x" * 60, "X" + "x" * 39), ("unknown", None)):
             self.assertEqual(quota.plan_label(raw), want, raw)
 
     def test_codex_plan_is_the_newest_one_named(self):
@@ -144,13 +144,15 @@ class QuotaTest(unittest.TestCase):
                 "plan_type": pt, "primary": {"window_minutes": 300, "used_percent": 1, "resets_at": 1_900_000_000}}}}) + "\n"
                 for ts, pt in rows))
             raw, plan = quota._codex_scan([d], since=0)
-            self.assertEqual((len(raw), plan), (3, "pro"))
-            self.assertEqual(quota._codex_scan([d], since=2_000_000_000), ([], None))
+            self.assertEqual((len(raw), plan[1]), (3, "pro"))
+            self.assertEqual(quota._zulu(plan[0]), "2026-11-17T03:00:00Z")      # when it was seen, for the hub to compare
+            self.assertEqual(quota._codex_scan([d], since=2_000_000_000), ([], (0, None)))
 
     def test_collect_sends_a_plan_only_for_a_known_account(self):
         with tempfile.TemporaryDirectory() as home:
             Path(home, ".claude.json").write_text(json.dumps({"oauthAccount": {
-                "accountUuid": "u-1", "emailAddress": "someone@example.org", "planDisplayName": "Pro"}}))
+                "accountUuid": "u-1", "emailAddress": "someone@example.org", "planDisplayName": "Pro",
+                "profileFetchedAt": 1_700_000_000_000}}))
             old = quota._read_json
             quota._read_json = lambda path: old(str(path).replace("~", home, 1))
             try:
@@ -158,7 +160,8 @@ class QuotaTest(unittest.TestCase):
             finally:
                 quota._read_json = old
             self.assertEqual(q, [])
-            self.assertEqual(plans, [{"account": quota.account_code("u-1", "glassbox"), "agent": "claude-code", "plan": "Pro"}])
+            self.assertEqual(plans, [{"account": quota.account_code("u-1", "glassbox"), "agent": "claude-code", "plan": "Pro",
+                                      "seenAt": "2023-11-14T22:13:20Z"}])
             self.assertNotIn("example.org", json.dumps(plans))
 
     def test_account_code_is_salted_and_short(self):

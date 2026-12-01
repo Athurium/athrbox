@@ -3,7 +3,8 @@ import sqlite3
 import time
 from pathlib import Path
 
-SCHEMA_VERSION = "4"   # bump on any table change; an older database refuses to open (no silent breakage)
+SCHEMA_VERSION = "4"   # bump on any change to an existing table; an older database refuses to open (no silent breakage).
+                       # A new table (CREATE TABLE IF NOT EXISTS) needs no bump: a live database just gains it.
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS machines (
@@ -31,8 +32,8 @@ CREATE TABLE IF NOT EXISTS quota (
   PRIMARY KEY (account, agent, window, sampled_at)
 );
 -- Subscription plan per quota account (CONTRACT §1.1 "套餐"). Added without a schema bump, like
--- commit_files. reported: when a probe last sent it; the newest report wins.
-CREATE TABLE IF NOT EXISTS plans (account TEXT, agent TEXT, plan TEXT, reported REAL, PRIMARY KEY (account, agent));
+-- commit_files. seen: when a probe observed it (epoch); the newest observation wins, not the last report.
+CREATE TABLE IF NOT EXISTS plans (account TEXT, agent TEXT, plan TEXT, seen REAL, PRIMARY KEY (account, agent));
 CREATE TABLE IF NOT EXISTS runtimes (
   machine TEXT, agent TEXT, version TEXT, processes INTEGER, active INTEGER, reported REAL,
   PRIMARY KEY (machine, agent)

@@ -63,19 +63,28 @@ class IngestTest(unittest.TestCase):
         with self.assertRaises(ingest.Rejected):
             ingest.apply(self.conn, "A", rep, NOW)
 
-    def test_plans_keep_the_newest_report_and_drop_odd_labels(self):
+    def test_plans_keep_the_newest_observation_and_drop_odd_labels(self):
         rep = report([("2026-11-17T01:00:00Z", 1)])
-        rep["plans"] = [{"account": "a_1", "agent": "codex", "plan": "Plus"},
+        rep["plans"] = [{"account": "a_1", "agent": "codex", "plan": "Plus", "seenAt": "2026-11-12T00:00:00Z"},
                         {"account": "a_2", "agent": "claude-code", "plan": "<b>x</b>"}]
         ingest.apply(self.conn, "A", rep, NOW)
-        rep["plans"] = [{"account": "a_1", "agent": "codex", "plan": "Pro"}]
+        plan = lambda: self.conn.execute("SELECT account, agent, plan FROM plans").fetchall()
+        self.assertEqual(plan(), [("a_1", "codex", "Plus")])
+        rep["plans"] = [{"account": "a_1", "agent": "codex", "plan": "Pro", "seenAt": "2026-11-16T00:00:00Z"}]
+        ingest.apply(self.conn, "A", rep, NOW)
+        # another machine reports later but last saw the plan in an older transcript: the newer observation stays
+        rep["plans"] = [{"account": "a_1", "agent": "codex", "plan": "Plus", "seenAt": "2026-11-12T00:00:00Z"}]
         ingest.apply(self.conn, "A", rep, NOW + timedelta(minutes=15))
-        rep["plans"] = [{"account": "a_1", "agent": "codex", "plan": "Plus"}]       # an older report arriving late
-        ingest.apply(self.conn, "A", rep, NOW + timedelta(minutes=5))
-        self.assertEqual(self.conn.execute("SELECT account, agent, plan FROM plans").fetchall(), [("a_1", "codex", "Pro")])
+        self.assertEqual(plan(), [("a_1", "codex", "Pro")])
         del rep["plans"]                                                           # omitted: no news, nothing cleared
         ingest.apply(self.conn, "A", rep, NOW + timedelta(minutes=30))
-        self.assertEqual(self.conn.execute("SELECT plan FROM plans").fetchall(), [("Pro",)])
+        self.assertEqual(plan(), [("a_1", "codex", "Pro")])
+        # no or an odd seenAt (an old probe): now; a seenAt in the future counts as now
+        rep["plans"] = [{"account": "a_1", "agent": "codex", "plan": "Team", "seenAt": "2099-01-01T00:00:00Z"}]
+        ingest.apply(self.conn, "A", rep, NOW)
+        rep["plans"] = [{"account": "a_1", "agent": "codex", "plan": "Plus", "seenAt": "yesterday"}]
+        ingest.apply(self.conn, "A", rep, NOW + timedelta(minutes=45))
+        self.assertEqual(plan(), [("a_1", "codex", "Plus")])
 
     def test_old_hours_do_not_shrink_but_recent_ones_may(self):
         ingest.apply(self.conn, "A", report([("2026-11-13T05:00:00Z", 100), ("2026-11-17T01:00:00Z", 10)]), NOW)

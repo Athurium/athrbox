@@ -61,16 +61,19 @@ def plan_label(raw):
     if words[:2] == ["self", "serve"]:
         words = words[2:]
     s = " ".join(w if any(c.isupper() for c in w) else w.capitalize() for w in words)[:40].strip()
-    return s if _PLAN.fullmatch(s) else None
+    return s if _PLAN.fullmatch(s) and s.lower() not in ("unknown", "none", "null") else None
 
 
 def claude_plan():
-    """The plan Claude Code shows for the login (only these keys are read; oauthAccount also holds
-    the e-mail and names): its display name, else the organisation type without "claude_"."""
+    """(plan, seen epoch or None): the plan Claude Code shows for the login (only these keys are read;
+    oauthAccount also holds the e-mail and names): its display name, else the organisation type without
+    "claude_". seen: when Claude Code last fetched the profile (profileFetchedAt, epoch ms)."""
     oa = _read_json("~/.claude.json").get("oauthAccount") or {}
     org = oa.get("organizationType")
-    return plan_label(oa.get("planDisplayName")) or plan_label(org[7:] if isinstance(org, str)
-                                                               and org.startswith("claude_") else org)
+    fetched = oa.get("profileFetchedAt")
+    seen = fetched / 1000 if isinstance(fetched, (int, float)) and not isinstance(fetched, bool) and fetched > 0 else None
+    return (plan_label(oa.get("planDisplayName")) or plan_label(org[7:] if isinstance(org, str)
+                                                                and org.startswith("claude_") else org)), seen
 
 
 def codex_account():
@@ -159,7 +162,7 @@ def codex_samples(roots, since):
 
 
 def _codex_scan(roots, since):
-    """(raw samples, plan_type of the newest rate_limits that names one, or None)."""
+    """(raw samples, (epoch, plan_type) of the newest rate_limits that names one, or (0, None))."""
     raw, plan = [], (0, None)
     for root in roots:
         root = Path(root).expanduser()
@@ -192,7 +195,7 @@ def _codex_scan(roots, since):
                         w = CODEX_WINDOWS.get(v.get("window_minutes"))
                         if w and isinstance(v.get("used_percent"), (int, float)) and isinstance(v.get("resets_at"), (int, float)):
                             raw.append((ts, w, float(v["used_percent"]), float(v["resets_at"]), str(f)))      # one transcript = one session
-    return raw, plan[1]
+    return raw, plan
 
 
 def collect(cfg, days=8, now=None):
@@ -200,18 +203,20 @@ def collect(cfg, days=8, now=None):
 
 
 def collect_with_plans(cfg, days=8, now=None):
-    """(quota samples, plans). plans: one {"account", "agent", "plan"} per agent whose plan is known
-    here (CONTRACT §1.1 "套餐"); Antigravity keeps no plan on disk, so it has none."""
+    """(quota samples, plans). plans: one {"account", "agent", "plan", "seenAt"} per agent whose plan is
+    known here (CONTRACT §1.1 "套餐"); Antigravity keeps no plan on disk, so it has none. seenAt: when the
+    plan was observed (Codex: its transcript line; Claude: the profile fetch, else now), so that between
+    machines the newest observation wins, not the last report."""
     since = (now or time.time()) - days * 86400
     salt = cfg.get("account_salt", "glassbox")
-    raw, codex_plan = _codex_scan(cfg["codex_roots"], since)
+    raw, (codex_seen, codex_plan) = _codex_scan(cfg["codex_roots"], since)
     out, plans = [], []
-    for agent, account, samples, plan in (
+    for agent, account, samples, (plan, seen) in (
             ("claude-code", claude_account(), claude_samples(cfg.get("claude_quota_samples", []), since), claude_plan()),
-            ("codex", codex_account(), _envelope(raw), plan_label(codex_plan))):
+            ("codex", codex_account(), _envelope(raw), (plan_label(codex_plan), codex_seen))):
         code = account_code(account, salt)
         out += [{"account": code, "agent": agent, "window": w, "usedPct": pct,
                  "resetsAt": _zulu(reset), "sampledAt": _zulu(t)} for t, w, pct, reset in samples]
         if plan and account:
-            plans.append({"account": code, "agent": agent, "plan": plan})
+            plans.append({"account": code, "agent": agent, "plan": plan, "seenAt": _zulu(seen or now or time.time())})
     return out, plans

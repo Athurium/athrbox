@@ -115,12 +115,14 @@
   {
    "account": "a_1f2e3d4c",
    "agent": "claude-code",
-   "plan": "Pro"
+   "plan": "Pro",
+   "seenAt": "2026-11-17T01:30:00Z"
   },
   {
    "account": "a_9c8b7a6d",
    "agent": "codex",
-   "plan": "Plus"
+   "plan": "Plus",
+   "seenAt": "2026-11-17T01:30:00Z"
   }
  ],
  "runtimes": [

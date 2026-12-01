@@ -65,7 +65,7 @@
   },
   "quota": [{"account": "a_1f2e3d4c", "agent": "claude-code", "window": "7d",
              "usedPct": 41, "resetsAt": "…", "sampledAt": "…"}],
-  "plans": [{"account": "a_1f2e3d4c", "agent": "claude-code", "plan": "Pro"}],   // 可选：订阅套餐名（§1.1 套餐）
+  "plans": [{"account": "a_1f2e3d4c", "agent": "claude-code", "plan": "Pro", "seenAt": "…"}],   // 可选：订阅套餐名（§1.1 套餐）
   "runtimes": [{"agent": "codex", "version": "x.y.z", "processes": 2, "activeSessions": 1}],
   "git": [{                           // 快照：每个项目近 60 天内、作者是本人的提交
     "project": "p_…", "remote": true,  // remote=false 表示仓库没有远端
@@ -102,7 +102,9 @@
 - **套餐**（2026-12-01）：`plans` 每项是一个额度账号（`account` 与 `quota` 同一个哈希）的订阅套餐显示名。
   - 来源：Claude 读 `~/.claude.json` 里 `oauthAccount` 的 `planDisplayName`，没有时取 `organizationType` 去掉 `claude_` 前缀（只读这两个键，邮箱、姓名等不读）；Codex 取近 8 天转录里最新一条带 `rate_limits.plan_type` 的值（`auth.json` 里 token 的套餐和到期日会过期，不用）。Antigravity 本地没有套餐信息，不上报。
   - 显示名由探针把代码做通用整理：按 `_` 拆词、去掉开头的 `self serve`、各词首字母大写（例如 `self_serve_business_x` → `Business X`），不另起商品名。只允许字母、数字、空格和 `. + -`，最长 40 字符；不合格的那一项 hub 直接丢弃，不拒收整份报告。
-  - hub 按 `(account, agent)` 只保留上报时间最新的一条；省略 `plans` 不清空。旧 hub 忽略这个键，旧探针不发，页面就不显示套餐。
+  - `seenAt` 是探针看到这个套餐的时间：Codex 取那条转录的时间，Claude 取 `profileFetchedAt`（Claude Code 上次拉取账号资料的时间），没有时取上报时刻。hub 按 `(account, agent)` 只保留 `seenAt` 最新的一条，不是最后收到的报告：同一账号在多台机器上时，某台机器的旧转录里还是旧套餐，不会把新套餐盖掉。`seenAt` 缺失或格式不对时按 hub 收到的时间算，晚于当前时间的按当前时间算。
+  - 省略 `plans` 不清空；标签不合格被丢弃时，hub 里原来的套餐也保留。旧 hub 忽略这个键，旧探针不发，页面就不显示套餐。
+  - 值为 `unknown` 一类的占位不上报。Codex 的套餐来自转录、账号来自 `auth.json`：刚切换登录、新账号还没有带套餐的转录时，可能短暂显示上一个账号的套餐。
   - 没有到期日：本地没有可靠的续费或到期时间。
 - **快照过期**：机器离线超过 15 分钟后，它的 `runtimes` 视为过期，页面上标成灰色；`jobs` 保留最后一次的值。
 - 各个部分都可以省略。省略表示"这次没有新数据"，不等于清空。
