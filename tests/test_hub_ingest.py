@@ -82,6 +82,8 @@ class IngestTest(unittest.TestCase):
         # no or an odd seenAt (an old probe): now; a seenAt in the future counts as now
         rep["plans"] = [{"account": "a_1", "agent": "codex", "plan": "Team", "seenAt": "2099-01-01T00:00:00Z"}]
         ingest.apply(self.conn, "A", rep, NOW)
+        rep["plans"] = [{"account": "a_1", "agent": "codex", "plan": "Plus", "seenAt": "9999-12-31T23:59:59-01:00"}]
+        ingest.apply(self.conn, "A", rep, NOW + timedelta(minutes=40))           # out of range: now, not a rejected report
         rep["plans"] = [{"account": "a_1", "agent": "codex", "plan": "Plus", "seenAt": "yesterday"}]
         ingest.apply(self.conn, "A", rep, NOW + timedelta(minutes=45))
         self.assertEqual(plan(), [("a_1", "codex", "Plus")])

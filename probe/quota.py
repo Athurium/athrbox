@@ -71,7 +71,8 @@ def claude_plan():
     oa = _read_json("~/.claude.json").get("oauthAccount") or {}
     org = oa.get("organizationType")
     fetched = oa.get("profileFetchedAt")
-    seen = fetched / 1000 if isinstance(fetched, (int, float)) and not isinstance(fetched, bool) and fetched > 0 else None
+    ok = isinstance(fetched, (int, float)) and not isinstance(fetched, bool) and 0 < fetched / 1000 < time.time() + 86400
+    seen = fetched / 1000 if ok else None       # odd (inf, wrong unit, far future): unknown, never a crash
     return (plan_label(oa.get("planDisplayName")) or plan_label(org[7:] if isinstance(org, str)
                                                                 and org.startswith("claude_") else org)), seen
 

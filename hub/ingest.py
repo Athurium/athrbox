@@ -127,7 +127,7 @@ def apply(conn, machine, rep, now=None):
                     continue                    # an odd label is dropped (the stored one stays), never the report
                 try:                            # when the probe saw it; none or odd (an old probe): now. Never later than now.
                     seen = min(_dt(pl["seenAt"], "seenAt"), now)
-                except (KeyError, Rejected):
+                except (KeyError, Rejected, OverflowError, ValueError):
                     seen = now
                 # Between machines the newest observation wins (one may still see an old plan in older transcripts).
                 conn.execute("INSERT INTO plans(account, agent, plan, seen) VALUES(?,?,?,?) ON CONFLICT(account, agent) "

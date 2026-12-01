@@ -163,6 +163,15 @@ class QuotaTest(unittest.TestCase):
             self.assertEqual(plans, [{"account": quota.account_code("u-1", "glassbox"), "agent": "claude-code", "plan": "Pro",
                                       "seenAt": "2023-11-14T22:13:20Z"}])
             self.assertNotIn("example.org", json.dumps(plans))
+            for odd in (1e20, float("inf"), 2.6e14, -5, True, "x"):            # an odd fetch time never stops the push
+                Path(home, ".claude.json").write_text(json.dumps({"oauthAccount": {
+                    "accountUuid": "u-1", "planDisplayName": "Pro", "profileFetchedAt": odd}}))
+                quota._read_json = lambda path: old(str(path).replace("~", home, 1))
+                try:
+                    _, plans = quota.collect_with_plans({"codex_roots": [home]}, now=1_800_000_000)
+                finally:
+                    quota._read_json = old
+                self.assertEqual(plans[0]["seenAt"], "2027-01-15T08:00:00Z", odd)
 
     def test_account_code_is_salted_and_short(self):
         a = quota.account_code("user-123", "salt1")
