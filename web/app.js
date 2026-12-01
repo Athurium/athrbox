@@ -129,7 +129,7 @@ function normalize(raw){
     generatedAt: str(g.generatedAt), tz: str(g.tz), pricingVersion: str(g.pricingVersion),
     hidden: new Set(Array.isArray(g.hidden) ? g.hidden : []),
     today: {...normDay({...td, date: ''}), hourly: Array.isArray(td.hourly) ? arr(td.hourly).map(h => ({hour: num(h.hour), requests: num(h.requests), costUsd: num(h.costUsd)})) : null},
-    trend: arr(g.trend).map(d => { const cu = obj(d.costUsd); return {date: str(d.date) || '', cc: num(cu['claude-code']), cx: num(cu.codex)}; }),
+    trend: arr(g.trend).map(d => { const cu = obj(d.costUsd); return {date: str(d.date) || '', cc: num(cu['claude-code']), cx: num(cu.codex), ag: num(cu.antigravity)}; }),
     quota: arr(g.quota).map(q => ({account: q.account == null ? '' : String(q.account), agent: str(q.agent) || 'claude-code', window: str(q.window) || '7d',
       usedPct: num(q.usedPct), resetsAt: str(q.resetsAt), sampledAt: str(q.sampledAt), history: arr(q.history).map(h => ({t: str(h.t), usedPct: num(h.usedPct)})).filter(h => h.t)})),
     contributions: {total: num(c.total), days: arr(c.days).map(d => ({date: str(d.date) || '', count: num(d.count)})), official: numOrNull(c.githubOfficialTotal)},
@@ -165,7 +165,7 @@ function normalize(raw){
   if(!D.trend.length && D.ok){
     const today = D.generatedAt ? D.generatedAt.slice(0, 10) : '';
     const ba = Object.fromEntries(D.today.byAgent.map(a => [a.agent, a.costUsd]));
-    D.trend = [{date: today, cc: num(ba['claude-code']), cx: num(ba.codex)}];
+    D.trend = [{date: today, cc: num(ba['claude-code']), cx: num(ba.codex), ag: num(ba.antigravity)}];
   }
   return D;
 }
@@ -266,6 +266,7 @@ G.ttl = v => esc(v).replace(/\*{6}/g, () => `<span class="mask redact" role="img
 G.Tplain = v => v && typeof v === 'object' ? (v.group === 'private' ? t('text.private') : t('text.masked')) : (v == null ? '—' : String(v));
 G.Tkey = v => v && typeof v === 'object' ? (v.group === 'private' ? '\u0000private' : '\u0000masked') : String(v == null ? '' : v);
 G.safeLink = u => typeof u === 'string' && /^https:[/][/][^\s"'<>]+$/.test(u) ? u : null;
+const AGC = '#5fb7b0';   /* Antigravity: --tag-6; violet is taken by weekends */
 const BLUE = '#6c97d6', HI = '#efeadd', OR = '#dba843', BAD = '#e0645a', OK = '#79b98a', WARN = '#e3894d', VIO = '#a48ee0', DIM = '#a6a297';
 G.C = {BLUE, HI, OR, BAD, OK, WARN, VIO, DIM};
 const COL = G.COL = [BLUE, HI, OR, BAD, OK, WARN, VIO, DIM];
@@ -279,9 +280,14 @@ G.hueHex = s => TAGS[tagI(s)];
 const bd = G.bd = (txt, cls = '', dot = false, style = '', live = false) => `<span class="bd ${cls}${dot ? ' dot' : ''}${live ? ' live' : ''}"${style ? ` style="${style}"` : ''}>${txt}</span>`;
 G.repoTag = r => typeof r === 'string' ? bd(esc(r), '', true, `color:${G.hue(r)}`)
   : (r && r.group === 'private' ? `<span class="grp">${esc(t('text.private'))}</span>` : bd(`<span class="mask" role="img" aria-label="${esc(t('text.masked'))}">${MASK_NEXT()}</span>`, 'c-dim', true));
-G.AG = a => a === 'claude-code' ? 'Claude Code' : a === 'codex' ? 'Codex' : esc(a);
-G.agCls = a => a === 'codex' ? 'c-or' : 'c-fg';
-G.agCol = a => a === 'codex' ? OR : BLUE;
+/* the agents in display order: name, short name, text class, chart colour, key in D.trend */
+G.AGENTS = [{id: 'claude-code', label: 'Claude Code', short: 'Claude', cls: 'c-fg', col: BLUE, k: 'cc'},
+  {id: 'codex', label: 'Codex', short: 'Codex', cls: 'c-or', col: OR, k: 'cx'},
+  {id: 'antigravity', label: 'Antigravity', short: 'Agy', cls: 'c-ag', col: AGC, k: 'ag'}];
+const AGI = a => G.AGENTS.find(x => x.id === a);
+G.AG = a => AGI(a) ? AGI(a).label : esc(a);
+G.agCls = a => AGI(a) ? AGI(a).cls : 'c-fg';
+G.agCol = a => AGI(a) ? AGI(a).col : BLUE;
 G.agTag = a => bd(G.AG(a), G.agCls(a), true);
 G.code = id => `<span class="code" title="${esc(id)}">${esc(id)}</span>`;
 /* machine chip: the code in the machine's colour with its icon; unknown ids get the defaults */
@@ -415,7 +421,7 @@ function art(){
   const cc = req('claude-code'), cx = req('codex'), share = cc + cx ? cc / (cc + cx) : 1;
   const date = F.localDate(D.generatedAt) || (/^\d{4}-\d{2}-\d{2}/.test(D.generatedAt || '') ? D.generatedAt.slice(0, 10) : '');
   const qa = Q.get('art'), pick = /^\d{1,2}$/.test(qa || '') && lib.ENABLED.includes(+qa) ? +qa : null;
-  const A = lib.create(cv, {tok: totTok, share, trend: D.trend.map(d => d.cc + d.cx), cache: totTok > 0 ? TD.cacheHitRate : 1}, {date, art: pick});
+  const A = lib.create(cv, {tok: totTok, share, trend: D.trend.map(d => d.cc + d.cx + d.ag), cache: totTok > 0 ? TD.cacheHitRate : 1}, {date, art: pick});
   if(!A) return null;
   const nn = String(A.id).padStart(2, '0');
   G.capText = () => {

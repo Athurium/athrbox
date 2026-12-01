@@ -396,7 +396,7 @@ button{font:inherit;color:inherit}
   border:1px solid color-mix(in srgb,currentColor 45%,transparent);background:color-mix(in srgb,currentColor 12%,transparent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bd.dot::before{content:"";width:6px;height:6px;background:currentColor;flex:none}
 .bds{display:flex;flex-wrap:wrap;gap:5px;align-items:center;min-width:0}
-.c-ok{color:var(--sig-ok)} .c-warn{color:var(--sig-warn)} .c-bad{color:var(--sig-bad)} .c-vio{color:var(--sig-vio)} .c-fg{color:var(--sig-info)} .c-or{color:var(--or)} .c-dim{color:var(--ink-3)} .c-hi{color:var(--ink-1)}
+.c-ok{color:var(--sig-ok)} .c-warn{color:var(--sig-warn)} .c-bad{color:var(--sig-bad)} .c-vio{color:var(--sig-vio)} .c-fg{color:var(--sig-info)} .c-or{color:var(--or)} .c-ag{color:var(--tag-6)} .c-dim{color:var(--ink-3)} .c-hi{color:var(--ink-1)}
 .rel{font:var(--fs-3) var(--mono);color:var(--ink-3);white-space:nowrap;opacity:.8}
 .ext{color:var(--sig-info);text-decoration:none;border-bottom:1px solid color-mix(in srgb,var(--sig-info) 40%,transparent)}
 .ext:hover{border-bottom-color:var(--sig-info)}

@@ -5,10 +5,18 @@
 const G = window.GLASSBOX_APP, D = G.D, P = G.pages, F = G.F, t = G.t, esc = G.esc, T = G.T, bd = G.bd, C = G.C;
 const sum = G.sum, max = G.max;
 const PUBLIC = D.view === 'public';
-const AGENTS = ['claude-code', 'codex'];
+const AGENTS = G.AGENTS.map(a => a.id);
+/* trend legend and stacked series: every agent, the first one on top */
+const agLegend = () => legend(G.AGENTS.map(a => ({label: a.label, color: a.col})));
+const agSeries = () => G.AGENTS.map(a => ({key: a.k, label: a.label, color: a.col})).reverse();
+const agParts = d => Object.fromEntries(G.AGENTS.map(a => [a.k, d[a.k]]));
+const dayTotal = d => sum(G.AGENTS.map(a => d[a.k]));
+/* today's requests per agent, only agents that made any (three names do not fit the KPI line) */
+const agentReq = byA => { const on = G.AGENTS.filter(a => (byA[a.id] || {}).requests);
+  return (on.length ? on : G.AGENTS.slice(0, 1)).map(a => `<span class="${a.cls}">${a.short} ${F.n((byA[a.id] || {}).requests)}</span>`).join(' · '); };
 
 /* ================================================================== shared pieces */
-const totals = () => D.trend.map(d => d.cc + d.cx);
+const totals = () => D.trend.map(dayTotal);
 function avgLast(xs, n){ const s = xs.slice(-n); return s.length ? sum(s) / s.length : 0; }
 const byAgent = list => Object.fromEntries(list.map(a => [a.agent, a]));
 const machineIds = () => D.machines.map(m => m.id);
@@ -268,7 +276,7 @@ P.overview = () => {
   const todayN = esc(t('today.models', {n: TD.byModel.length})) + ' · ' + (TD.unpricedRequests ? `<span class="c-warn">${esc(t('today.unpriced', {n: F.n(TD.unpricedRequests)}))}</span>` : `<span class="c-ok">${esc(t('today.allPriced'))}</span>`);
   let h = G.grpH('01', 'grp.today');
   h += G.pn('h-today', G.ph('h-today', 'bolt', 'fg', esc(t('today.title')), todayN, esc(t('today.note')) + ' ' + G.more('#/usage')) + `<div class="kpis">
-      ${kpi('kpi.requests', G.roll(TD.requests, 'n'), `<span class="c-fg">Claude ${F.n((byA['claude-code'] || {}).requests)}</span> · <span class="c-or">Codex ${F.n((byA.codex || {}).requests)}</span>`, 'c')}
+      ${kpi('kpi.requests', G.roll(TD.requests, 'n'), agentReq(byA), 'c')}
       ${kpi('kpi.cost', G.roll(TD.costUsd, 'usd'), costDelta(TD.costUsd, avg7), 'g')}
       ${kpi('kpi.tokens', G.roll(tot, 'tok'), `↓${F.tok(TK.input)} · ↑${F.tok(TK.output)} · <span class="c-vio">⚡${F.tok(TK.reasoning)}</span>`)}
       ${kpi('kpi.hit', G.roll(TD.cacheHitRate, 'pct1'), esc(t('kpi.hitSub', {r: F.tok(TK.cacheRead), w: F.tok(TK.cacheWrite)})), 'v')}
@@ -294,10 +302,10 @@ P.overview = () => {
 
   h += G.grpH('04', 'grp.spend');
   h += `<div class="grid2">` + G.pn('h-trend', G.ph('h-trend', 'bars', 'or', esc(t('trend.title', {n: D.trend.length})), '',
-      legend([{label: 'Claude Code', color: C.BLUE}, {label: 'Codex', color: C.OR}]) + ' ' + G.more('#/usage')) +
-    `<div class="chart">${G.fit('trend', w => stackChart(w, D.trend.map(d => ({date: d.date, parts: {cx: d.cx, cc: d.cc}})), [{key: 'cx', label: 'Codex', color: C.OR}, {key: 'cc', label: 'Claude Code', color: C.BLUE}], F.usd, {rows: w < 500 ? 18 : 22}))}</div>` +
+      agLegend() + ' ' + G.more('#/usage')) +
+    `<div class="chart">${G.fit('trend', w => stackChart(w, D.trend.map(d => ({date: d.date, parts: agParts(d)})), agSeries(), F.usd, {rows: w < 500 ? 18 : 22}))}</div>` +
     xLabels(D.trend.map(d => d.date)) + trendStats(tr) + `<div class="sep"></div><table class="tb">${trendAgents()}</table><div class="sep"></div>
-      <div class="lab" style="margin-bottom:6px">${esc(t('trend.weekday'))}</div>${G.fit('weekday', w => weekday(w, D.trend.map(d => ({date: d.date, v: d.cc + d.cx}))))}`) +
+      <div class="lab" style="margin-bottom:6px">${esc(t('trend.weekday'))}</div>${G.fit('weekday', w => weekday(w, D.trend.map(d => ({date: d.date, v: dayTotal(d)}))))}`) +
     G.pn('h-tok', G.ph('h-tok', 'pie', 'vio', esc(t('comp.title')), '', esc(t('comp.sub')) + ' ' + G.more('#/usage')) +
       `<table class="tb">${tokenRows(TK)}</table><div class="sep"></div><table class="tb">${modelRows(TD.byModel, false)}</table><div class="sep"></div><table class="tb">${projectRows(TD.byProject, false)}</table>`) + `</div>`;
 
@@ -320,9 +328,9 @@ function trendStats(tr){
   return `<div class="stats">${it(t('trend.total', {n: tr.length}), F.usd(s))}${it(t('trend.avg7'), F.usd(avgLast(tr, 7)))}${it(t('trend.peak'), F.usd(mx), mi >= 0 && D.trend[mi] ? esc(F.dmd(D.trend[mi].date)) : '')}${it(t('trend.codexShare'), s > 0 ? F.pct(cs / s) : '—')}</div>`;
 }
 function trendAgents(){
-  const tot = sum(D.trend.map(d => d.cc + d.cx));
-  return AGENTS.map(a => { const v = sum(D.trend.map(d => a === 'codex' ? d.cx : d.cc)), n = D.trend.filter(d => (a === 'codex' ? d.cx : d.cc) > 0).length;
-    return `<tr><td class="n">${G.agTag(a)}</td><td class="bar">${G.bar(tot ? v / tot : 0, a === 'codex' ? 2 : 0)}</td><td class="v">${F.usd(v)}</td><td class="p">${esc(t('trend.daysUsed', {n}))}</td></tr>`; }).join('');
+  const tot = sum(D.trend.map(dayTotal));
+  return G.AGENTS.map(({id: a, k}) => { const v = sum(D.trend.map(d => d[k])), n = D.trend.filter(d => d[k] > 0).length;
+    return `<tr><td class="n">${G.agTag(a)}</td><td class="bar">${G.bar(tot ? v / tot : 0, G.agCol(a))}</td><td class="v">${F.usd(v)}</td><td class="p">${esc(t('trend.daysUsed', {n}))}</td></tr>`; }).join('');
 }
 function weekday(w, rows){
   const acc = Array(7).fill(0), n = Array(7).fill(0);
@@ -343,8 +351,8 @@ function modelRows(list, detail, days){
   const mx = max(list.map(m => m.costUsd || 0)) || 1;
   return list.map((m, i) => {
     const key = detail ? 'm' + i : null;
-    if(key) G.detail(key, w => seriesDetail(w, days, d => { const x = d.byModel.find(y => y.model === m.model && y.agent === m.agent); return x ? x.costUsd || 0 : 0; }, m.agent === 'codex' ? C.OR : C.BLUE, m.tokens, m.unpricedRequests));
-    return `<tr${key ? ' ' + G.xattrs(key) : ''}><td class="n">${key ? '<span class="tw">▸</span>' : ''}${bd(esc(m.model), G.agCls(m.agent), true)}</td><td class="bar">${G.bar((m.costUsd || 0) / mx, m.agent === 'codex' ? 2 : 0)}</td><td class="v">${m.costUsd == null ? `<span class="c-warn">${esc(t('model.unpriced'))}</span>` : F.usd(m.costUsd)}</td><td class="p">${esc(t('req.n', {n: F.n(m.requests)}))}</td></tr>` +
+    if(key) G.detail(key, w => seriesDetail(w, days, d => { const x = d.byModel.find(y => y.model === m.model && y.agent === m.agent); return x ? x.costUsd || 0 : 0; }, G.agCol(m.agent), m.tokens, m.unpricedRequests));
+    return `<tr${key ? ' ' + G.xattrs(key) : ''}><td class="n">${key ? '<span class="tw">▸</span>' : ''}${bd(esc(m.model), G.agCls(m.agent), true)}</td><td class="bar">${G.bar((m.costUsd || 0) / mx, G.agCol(m.agent))}</td><td class="v">${m.costUsd == null ? `<span class="c-warn">${esc(t('model.unpriced'))}</span>` : F.usd(m.costUsd)}</td><td class="p">${esc(t('req.n', {n: F.n(m.requests)}))}</td></tr>` +
       (key ? `<tr class="xd" id="xd-${key}" hidden><td colspan="4"><div class="box" data-slot></div></td></tr>` : '');
   }).join('');
 }
@@ -430,7 +438,7 @@ P.usage = params => {
     let series, partOf;
     const val = x => metric === 'cost' ? (x.costUsd || 0) : metric === 'tokens' ? (x.tokens ? G.totTok(x.tokens) : 0) : x.requests;
     if(dim === 'agent'){
-      series = [{key: 'codex', label: 'Codex', color: C.OR}, {key: 'claude-code', label: 'Claude Code', color: C.BLUE}];
+      series = G.AGENTS.map(a => ({key: a.id, label: a.label, color: a.col})).reverse();
       partOf = d => Object.fromEntries(d.byAgent.map(a => [a.agent, val(a)]));
     }else if(dim === 'machine'){
       const top = A.machines.slice(0, 7), keys = new Set(top.map(x => x.machine));
@@ -465,8 +473,8 @@ P.usage = params => {
     /* no per-day rows at all (an older snapshot): only the 30-day cost by agent and today's breakdown exist */
     const tr = D.trend.slice(-range);
     h += G.grpH('01', 'usage.grpDaily');
-    h += G.pn('u-daily', G.ph('u-daily', 'bars', 'or', esc(t('usage.dailyCost')), esc(t('usage.days', {n: tr.length})), legend([{label: 'Claude Code', color: C.BLUE}, {label: 'Codex', color: C.OR}])) + ctrl +
-      `<div class="chart">${G.fit('u-chart', w => stackChart(w, tr.map(d => ({date: d.date, parts: {cx: d.cx, cc: d.cc}})), [{key: 'cx', label: 'Codex', color: C.OR}, {key: 'cc', label: 'Claude Code', color: C.BLUE}], F.usd))}</div>` + xLabels(tr.map(d => d.date)) + trendStats(tr.map(d => d.cc + d.cx)));
+    h += G.pn('u-daily', G.ph('u-daily', 'bars', 'or', esc(t('usage.dailyCost')), esc(t('usage.days', {n: tr.length})), agLegend()) + ctrl +
+      `<div class="chart">${G.fit('u-chart', w => stackChart(w, tr.map(d => ({date: d.date, parts: agParts(d)})), agSeries(), F.usd))}</div>` + xLabels(tr.map(d => d.date)) + trendStats(tr.map(dayTotal)));
     h += G.grpH('02', 'usage.grpToday');
     h += `<div class="grid2 even">` + G.pn('u-model', G.ph('u-model', 'chip', 'fg', esc(t('usage.todayModel')), esc(t('usage.nModels', {n: D.today.byModel.length})), '') + `<table class="tb">${modelRows(D.today.byModel, false)}</table>`) +
       G.pn('u-proj', G.ph('u-proj', 'list', 'ok', esc(t('usage.todayProject')), '', '') + `<table class="tb">${projectRows(D.today.byProject, false)}</table>`) + `</div>`;
@@ -508,7 +516,7 @@ function agentRows(list, totCost, days){
   return `<tr><th>${esc(t('rt.agent'))}</th><th class="bar"></th><th class="v">${esc(t('kpi.cost'))}</th><th class="v hide-s">${esc(t('kpi.requests'))}</th><th class="v hide-s">${esc(t('kpi.sessions'))}</th></tr>` + list.map((a, i) => {
     const key = 'a' + i;
     G.detail(key, w => seriesDetail(w, days, d => { const x = d.byAgent.find(y => y.agent === a.agent); return x ? x.costUsd : 0; }, G.agCol(a.agent), a.tokens));
-    return `<tr ${G.xattrs(key)}><td class="n"><span class="tw">▸</span>${G.agTag(a.agent)}</td><td class="bar">${G.bar(totCost ? a.costUsd / totCost : 0, a.agent === 'codex' ? 2 : 0)}</td><td class="v">${F.usd(a.costUsd)}</td><td class="v hide-s">${F.n(a.requests)}</td><td class="v hide-s">${F.n(a.sessions)}</td></tr>
+    return `<tr ${G.xattrs(key)}><td class="n"><span class="tw">▸</span>${G.agTag(a.agent)}</td><td class="bar">${G.bar(totCost ? a.costUsd / totCost : 0, G.agCol(a.agent))}</td><td class="v">${F.usd(a.costUsd)}</td><td class="v hide-s">${F.n(a.requests)}</td><td class="v hide-s">${F.n(a.sessions)}</td></tr>
       <tr class="xd" id="xd-${key}" hidden><td colspan="5"><div class="box" data-slot></div></td></tr>`;
   }).join('');
 }
