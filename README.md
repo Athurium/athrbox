@@ -4,7 +4,7 @@
 
 **A self-hosted cockpit for AI-assisted development across several computers.**
 
-Claude Code and Codex usage, quotas, code activity and machine health in one page:
+Claude Code, Codex and Antigravity usage, quotas, code activity and machine health in one page:
 a full private view inside your tailnet, and a sanitized public snapshot anyone can see.
 
 [**Live public snapshot →**](https://status.bojiang.org)
@@ -19,7 +19,7 @@ English · [中文](README.zh.md) · [日本語](README.ja.md)
 
 | | Data | Source |
 |---|---|---|
-| **AI usage** | Requests, tokens, cache hits and API-equivalent cost per day, hour, model and project | A probe on each computer reads the local Claude Code and Codex logs |
+| **AI usage** | Requests, tokens, cache hits and API-equivalent cost per day, hour, model and project | A probe on each computer reads the local Claude Code, Codex and Antigravity logs |
 | **Quotas** | Claude (7 days / 5 hours) and Codex windows: used %, reset time, pace | Claude statusline samples, Codex log events |
 | **Agent runtimes** | CLI versions, running processes, active sessions per machine | Probe |
 | **Code activity** | Contribution heatmap, commit log, weekday and hour-of-day rhythm | GitHub API, Gitea API, local `git log` |

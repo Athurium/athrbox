@@ -12,6 +12,7 @@ Config (TOML, optional; defaults shown):
     state = "~/.glassbox/probe.sqlite"
     claude_roots = ["~/.claude/projects"]
     codex_roots = ["~/.codex/sessions"]
+    antigravity_roots = ["~/.gemini/antigravity-cli/conversations"]
     claude_quota_samples = []           # statusline tap output files (scripts/statusline-tap.sh)
     account_salt = "glassbox"           # use the same random value on every machine
     git_roots = []                      # directories holding repositories (one level deep)
@@ -37,7 +38,8 @@ from zoneinfo import ZoneInfo
 from . import local, logs, pricing, quota, report, state
 
 DEFAULTS = {"machine": "A", "tz": "Asia/Tokyo", "state": "~/.glassbox/probe.sqlite",
-            "claude_roots": ["~/.claude/projects"], "codex_roots": ["~/.codex/sessions"], "ssh_aliases": {},
+            "claude_roots": ["~/.claude/projects"], "codex_roots": ["~/.codex/sessions"],
+            "antigravity_roots": ["~/.gemini/antigravity-cli/conversations"], "ssh_aliases": {},
             "claude_quota_samples": [], "account_salt": "glassbox"}
 
 
@@ -49,7 +51,7 @@ def load_config(path):
 
 
 def cmd_scan(conn, cfg, args):
-    for w in logs.sync_warnings(cfg["claude_roots"] + cfg["codex_roots"]):
+    for w in logs.sync_warnings(cfg["claude_roots"] + cfg["codex_roots"] + cfg["antigravity_roots"]):
         print("warning:", w, file=sys.stderr)
     if state.get_meta(conn, "pricing") != pricing.VERSION:
         logs.reprice(conn)
@@ -58,7 +60,8 @@ def cmd_scan(conn, cfg, args):
     t0 = time.time()
     s = logs.scan(conn, cfg["claude_roots"], cfg["codex_roots"],
                   progress=lambda s: print(f"  … {s['read']} files read, {s['bytes'] / 1e9:.2f} GB, {s['rows']} rows",
-                                           file=sys.stderr))
+                                           file=sys.stderr),
+                  antigravity_roots=cfg["antigravity_roots"])
     n = conn.execute("SELECT COUNT(*) FROM requests").fetchone()[0]
     print(f"scanned {s['files']} files, read {s['read']} ({s['bytes'] / 1e9:.2f} GB), "
           f"{s['rows']} rows upserted, {n} unique requests, {time.time() - t0:.1f}s")

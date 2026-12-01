@@ -1,6 +1,6 @@
 # Install the probe and its schedule
 
-Machines: A (macOS) and B (Windows). The probe reads local Claude Code / Codex logs and git history, builds an aggregate report (numbers and opaque project ids, no prompts or code), and POSTs it to the hub over the tailnet.
+Machines: A (macOS) and B (Windows). The probe reads local Claude Code / Codex / Antigravity logs and git history, builds an aggregate report (numbers and opaque project ids, no prompts or code), and POSTs it to the hub over the tailnet.
 
 Prerequisites: [install-tailscale.md](install-tailscale.md) done and the hub deployed ([deploy-hub.md](deploy-hub.md)). Python 3.12 (standard library only; no `pip install`).
 
@@ -65,7 +65,8 @@ git_roots = ["<PROJECTS_DIR>"]              # directories whose subfolders are r
 author_emails = ["<AUTHOR_EMAIL>"]
 hub_url = "https://glassbox.<TAILNET_NAME>.ts.net"
 hub_token_file = "~/.glassbox/hub.token"
-# claude_roots / codex_roots default to ~/.claude/projects and ~/.codex/sessions
+# claude_roots / codex_roots / antigravity_roots default to ~/.claude/projects, ~/.codex/sessions
+# and ~/.gemini/antigravity-cli/conversations
 ```
 
 `account_salt` is a random string chosen once by the user and handed over separately. If two machines use different salts, the same project gets different ids on the hub and usage is split. Check by comparing the salt with the user, not by looking it up in the repository (it is not there).

@@ -1,12 +1,19 @@
-"""Parse Claude Code and Codex transcripts into de-duplicated request rows (PLAN §4).
+"""Parse Claude Code, Codex and Antigravity transcripts into de-duplicated request rows (PLAN §4).
 
-Files are read incrementally: each file remembers how many bytes were consumed, and
+JSONL files are read incrementally: each file remembers how many bytes were consumed, and
 only complete lines are parsed. A file that shrank or was replaced is re-read from 0;
 its requests are idempotent upserts keyed by message / response id, so re-reading is safe.
+Antigravity keeps one SQLite database per conversation; a changed database is read whole.
 """
 import json
 import os
+import re
+import shutil
+import sqlite3
+import tempfile
+from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import unquote, urlparse
 
 from . import pricing, state
 
@@ -126,6 +133,209 @@ def codex_rows(rec, st, born):
                        st.get("cwd"), born, *_codex_usage(last))
 
 
+# ---------------------------------------------------------------------------- Antigravity
+# Antigravity CLI (~/.gemini/antigravity-cli/conversations/<cascade>.db) stores each model call
+# as a protobuf in gen_metadata.data. The format is not published; the field numbers below were
+# read off real databases (2026-12-01, agy 1.5.20). Anything that does not parse is skipped.
+#   data.1 (generation):  3 model enum, 4 usage, 19 model id, 21 display name, 20 key/value pairs
+#   usage:                2 input (without cache reads), 3 output (thinking included), 4 cache writes,
+#                         5 cache reads, 9 thinking
+#   steps.metadata:       1 created {1 seconds, 2 nanos}
+#   trajectory_metadata_blob.data: 1 workspace {1 file URI}
+def _pb(b):
+    """One protobuf message as [(field, value)]: varints as int, length-delimited as bytes."""
+    out, i, n = [], 0, len(b)
+
+    def varint():
+        nonlocal i
+        r = s = 0
+        while True:
+            if i >= n or s > 63:
+                raise ValueError("varint")
+            x = b[i]
+            i += 1
+            r |= (x & 0x7F) << s
+            s += 7
+            if x < 0x80:
+                return r
+
+    while i < n:
+        key = varint()
+        f, w = key >> 3, key & 7
+        if w == 0:
+            v = varint()
+        elif w == 2:
+            ln = varint()
+            if i + ln > n:
+                raise ValueError("length")
+            v, i = b[i:i + ln], i + ln
+        elif w in (1, 5):
+            ln = 8 if w == 1 else 4
+            v, i = b[i:i + ln], i + ln
+        else:
+            raise ValueError("wire type")
+        out.append((f, v))
+    if i != n:
+        raise ValueError("truncated")
+    return out
+
+
+def _pb1(msg, f, kind=None):
+    """First value of field f; kind int / bytes filters out a mismatching wire type."""
+    for k, v in msg:
+        if k == f and (kind is None or isinstance(v, kind)):
+            return v
+    return None
+
+
+def _agy_model(gen):
+    m = _pb1(gen, 19, bytes)
+    m = m.decode("utf-8", "replace") if m else None
+    if not m:                                  # display name only: "Gemini 4 Neon (High)"
+        d = _pb1(gen, 21, bytes)
+        d = re.sub(r"\s*\(.*\)\s*$", "", d.decode("utf-8", "replace")) if d else ""
+        m = re.sub(r"\s+", "-", d.strip().lower()) or None
+    if not m:
+        return "other"
+    return re.sub(r"-tiered-[a-z0-9]+$", "", _base_model(m))   # thinking-level variants share a price
+
+
+def _agy_cwd(db):
+    row = db.execute("SELECT data FROM trajectory_metadata_blob LIMIT 1").fetchone()
+    try:
+        uri = _pb1(_pb(_pb1(_pb(row[0]), 1, bytes) or b""), 1, bytes) if row and row[0] else None
+    except ValueError:
+        return None
+    if not uri:
+        return None
+    u = urlparse(uri.decode("utf-8", "replace"))
+    if u.scheme != "file":
+        return None
+    path = unquote(u.path)
+    if re.match(r"^/[A-Za-z]:", path):         # file:///C:/... on Windows
+        path = path[1:].replace("/", "\\")
+    return path
+
+
+def _agy_ts(db, idx):
+    row = db.execute("SELECT metadata FROM steps WHERE idx = ?", (idx,)).fetchone()
+    try:
+        t = _pb(_pb1(_pb(row[0]), 1, bytes) or b"") if row and row[0] else []
+    except ValueError:
+        return None
+    sec, ns = _pb1(t, 1, int), _pb1(t, 2, int) or 0
+    if not sec:
+        return None
+    dt = datetime.fromtimestamp(sec + ns / 1e9, timezone.utc)
+    return dt.strftime("%Y-%m-%dT%H:%M:%S.") + f"{dt.microsecond // 1000:03d}Z"
+
+
+def antigravity_rows(db, stem, born):
+    """Request rows of one conversation database (an open sqlite3 connection)."""
+    cwd = _agy_cwd(db)
+    for idx, data in db.execute("SELECT idx, data FROM gen_metadata ORDER BY idx").fetchall():
+        try:
+            gen = _pb(_pb1(_pb(data or b""), 1, bytes) or b"")
+            use = _pb(_pb1(gen, 4, bytes) or b"")
+            kv = {}
+            for f, v in gen:
+                if f == 20 and isinstance(v, bytes):
+                    pair = _pb(v)
+                    k, val = _pb1(pair, 1, bytes), _pb1(pair, 2, bytes)
+                    if k is not None and val is not None:
+                        kv[k.decode("utf-8", "replace")] = val.decode("utf-8", "replace")
+        except ValueError:
+            continue
+        n = lambda f: _int(_pb1(use, f, int))
+        inp, out, cw, cr, think = n(2), n(3), n(4), n(5), n(9)
+        if not (inp or out or cw or cr):
+            continue                           # a call that never returned
+        try:
+            ts = _agy_ts(db, int(kv.get("last_step_index", "")))
+        except ValueError:
+            ts = None
+        if ts is None:
+            continue
+        rid = kv.get("request_id") or f"{stem}-{idx}"
+        # subagents have their own database; root_cascade_id groups them under the conversation
+        session = kv.get("root_cascade_id") or kv.get("cascade_id") or stem
+        yield _row("g:" + rid, "antigravity", ts, _agy_model(gen), session, cwd, born,
+                   inp, out, cr, cw, 0, think)
+
+
+def _db_stat(path):
+    """(mtime, size) of a database together with its write-ahead log, where new pages land first."""
+    st = path.stat()
+    mtime, size = st.st_mtime, st.st_size
+    try:
+        w = Path(str(path) + "-wal").stat()
+        mtime, size = max(mtime, w.st_mtime), size + w.st_size
+    except OSError:
+        pass
+    return st, mtime, size
+
+
+def _read_copy(path, born, seen):
+    """Rows of a copy of the database and its log, taken in a scratch directory: opening the original,
+    even read-only, makes SQLite create -wal / -shm files beside it. None when the files changed while
+    being copied (a checkpoint between the two copies would mix states) or the copy does not open."""
+    with tempfile.TemporaryDirectory(prefix="glassbox-agy-") as tmp:
+        dst = Path(tmp) / "c.db"
+        try:
+            shutil.copyfile(path, dst)
+            wal = Path(str(path) + "-wal")
+            if wal.exists():
+                shutil.copyfile(wal, Path(str(dst) + "-wal"))
+            if _db_stat(path)[1:] != seen:
+                return None
+        except OSError:
+            return None
+        db = None
+        try:
+            db = sqlite3.connect(dst, timeout=5)
+            return list(antigravity_rows(db, path.stem, born))
+        except sqlite3.Error:
+            return None
+        finally:
+            if db is not None:
+                db.close()
+
+
+def scan_antigravity(conn, roots, stats):
+    known = {r[0]: r[1:] for r in conn.execute("SELECT path, mtime, size FROM files WHERE agent = 'antigravity'")}
+    for root in roots:
+        root = Path(root).expanduser()
+        if not root.is_dir():
+            continue
+        for path in sorted(root.glob("*.db")):
+            stats["files"] += 1
+            key, batch = str(path), None
+            for _ in range(3):                 # a live conversation may write while it is being copied
+                try:
+                    st_, mtime, size = _db_stat(path)
+                except OSError:
+                    break
+                if known.get(key) == (mtime, size):
+                    break
+                born = _born(st_)
+                batch = _read_copy(path, born, (mtime, size))
+                if batch is not None:
+                    break
+            if batch is None:
+                continue                       # unchanged, gone, still changing or not a conversation
+            if batch:
+                conn.executemany(state.UPSERT, batch)
+            conn.execute(
+                "INSERT INTO files(path, agent, mtime, size, offset, born, state) VALUES(?,?,?,?,?,?,?) "
+                "ON CONFLICT(path) DO UPDATE SET mtime=excluded.mtime, size=excluded.size, "
+                "offset=excluded.offset, born=excluded.born, state=excluded.state",
+                (key, "antigravity", mtime, size, size, born, None))
+            stats["read"] += 1
+            stats["bytes"] += size
+            stats["rows"] += len(batch)
+    conn.commit()
+
+
 # ---------------------------------------------------------------------------- scanning
 def _files(roots):
     for root in roots:
@@ -134,7 +344,7 @@ def _files(roots):
             yield from root.rglob("*.jsonl")
 
 
-def scan(conn, claude_roots, codex_roots, progress=None):
+def scan(conn, claude_roots, codex_roots, progress=None, antigravity_roots=()):
     """Bring the requests table up to date. Returns counters."""
     stats = {"files": 0, "read": 0, "bytes": 0, "rows": 0}
     known = {r[0]: r[1:] for r in conn.execute("SELECT path, mtime, size, offset, state FROM files")}
@@ -193,6 +403,7 @@ def scan(conn, claude_roots, codex_roots, progress=None):
                 if progress:
                     progress(stats)
     conn.commit()
+    scan_antigravity(conn, antigravity_roots, stats)
     return stats
 
 

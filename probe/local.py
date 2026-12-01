@@ -107,7 +107,10 @@ def git_activity(conn, cfg):
 
 
 # ------------------------------------------------------------------------------ runtimes
-AGENTS = {"claude-code": ("claude", ["claude", "--version"]), "codex": ("codex", ["codex", "--version"])}
+AGENTS = {"claude-code": ("claude", ["claude", "--version"]), "codex": ("codex", ["codex", "--version"]),
+          "antigravity": ("agy", ["agy", "--version"])}
+ROOTS = {"claude-code": ("claude_roots", "*.jsonl"), "codex": ("codex_roots", "*.jsonl"),
+         "antigravity": ("antigravity_roots", "*.db")}
 
 
 def _process_names():
@@ -125,17 +128,23 @@ def _count_procs(names, exe):
     return sum(1 for n in names if n == exe)
 
 
-def _recent_transcripts(roots, within):
+def _recent_transcripts(roots, within, pattern="*.jsonl"):
     now, n = time.time(), 0
     for root in roots:
         root = Path(root).expanduser()
         if not root.is_dir():
             continue
-        for f in root.rglob("*.jsonl"):
+        for f in root.rglob(pattern):
             if "subagents" in f.parts:
                 continue
             try:
-                if now - f.stat().st_mtime < within:
+                t = f.stat().st_mtime
+                if pattern == "*.db":          # SQLite in WAL mode writes the -wal file first
+                    try:
+                        t = max(t, Path(str(f) + "-wal").stat().st_mtime)
+                    except OSError:
+                        pass
+                if now - t < within:
                     n += 1
             except OSError:
                 pass
@@ -150,10 +159,10 @@ def runtimes(cfg):
         m = re.search(r"\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?", v or "")
         if not m and not _count_procs(names, exe):
             continue                                  # not installed here
-        roots = cfg["claude_roots"] if agent == "claude-code" else cfg["codex_roots"]
+        key, pattern = ROOTS[agent]
         out.append({"agent": agent, "version": m.group(0) if m else None,
                     "processes": _count_procs(names, exe),
-                    "activeSessions": _recent_transcripts(roots, 600)})
+                    "activeSessions": _recent_transcripts(cfg.get(key, []), 600, pattern)})
     return out
 
 

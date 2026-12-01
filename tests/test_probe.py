@@ -4,6 +4,7 @@
 """
 import json
 import os
+import sqlite3
 import tempfile
 import time
 import unittest
@@ -34,6 +35,51 @@ def tur(resp, ts, inp=1000, cached=900, out=50, reasoning=10):
             "payload": {"response_id": resp, "usage": {"input_tokens": inp, "cached_input_tokens": cached,
                                                         "cache_write_input_tokens": 0, "output_tokens": out,
                                                         "reasoning_output_tokens": reasoning}}}
+
+
+# --- Antigravity: a made-up conversation database in the layout probe/logs.py documents
+def _v(n):
+    out = bytearray()
+    while True:
+        b, n = n & 0x7F, n >> 7
+        out.append(b | (0x80 if n else 0))
+        if not n:
+            return bytes(out)
+
+
+def pb(*fields):
+    """fields: (number, int | bytes | str) pairs, encoded as varint or length-delimited."""
+    out = b""
+    for f, v in fields:
+        if isinstance(v, int):
+            out += _v(f << 3) + _v(v)
+        else:
+            v = v.encode() if isinstance(v, str) else v
+            out += _v(f << 3 | 2) + _v(len(v)) + v
+    return out
+
+
+def agy_gen(rid, step, name="gemini-4-neon", inp=1000, out=300, cr=5000, think=120,
+            root="root-1", display="Gemini 4 Neon (High)"):
+    use = pb((2, inp), (3, out), (5, cr), (6, 24), (7, "resp-" + rid), (9, think), (10, out - think)) if (inp or out or cr) else b""
+    kv = [("request_id", rid), ("last_step_index", str(step)), ("root_cascade_id", root), ("cascade_id", "c")]
+    gen = [(3, 1532), (4, use), (19, name) if name else (21, display)] + [(20, pb((1, k), (2, v))) for k, v in kv]
+    return pb((1, pb(*gen)))
+
+
+def agy_db(path, gens, steps, uri="file:///tmp/nowhere/proj", wal=False):
+    db = sqlite3.connect(path)
+    if wal:
+        db.execute("PRAGMA journal_mode=WAL")
+        db.execute("PRAGMA wal_autocheckpoint=0")
+    db.execute("CREATE TABLE trajectory_metadata_blob (id text, data blob)")
+    db.execute("CREATE TABLE steps (idx integer PRIMARY KEY, metadata blob)")
+    db.execute("CREATE TABLE gen_metadata (idx integer PRIMARY KEY, data blob)")
+    db.execute("INSERT INTO trajectory_metadata_blob VALUES('main', ?)", (pb((1, pb((1, uri), (2, uri)))),))
+    db.executemany("INSERT INTO steps VALUES(?, ?)", [(i, pb((1, pb((1, sec), (2, 250_000_000))))) for i, sec in steps.items()])
+    db.executemany("INSERT INTO gen_metadata VALUES(?, ?)", list(enumerate(gens)))
+    db.commit()
+    return db
 
 
 class ProbeTest(unittest.TestCase):
@@ -153,6 +199,53 @@ class ProbeTest(unittest.TestCase):
         refs = {r["project"] for r in body["usage"]["rows"]}
         self.assertTrue(refs <= set(body["projects"]))
         self.assertNotIn("/tmp", json.dumps(body))         # no paths leave the machine
+
+
+    # --- Antigravity -------------------------------------------------------------------
+    def agy_scan(self):
+        return logs.scan(self.conn, [], [], antigravity_roots=[self.root / "agy"])
+
+    def test_antigravity_rows_tokens_model_time_place_and_session(self):
+        (self.root / "agy").mkdir()
+        t = int(datetime(2026, 11, 30, 1, 2, 3, tzinfo=timezone.utc).timestamp())
+        gens = [agy_gen("r-0", 0, name="gemini-4-hydrogen-tiered-xhigh"),
+                agy_gen("r-1", 4, name=None),                         # display name only
+                agy_gen("r-2", 4, inp=0, out=0, cr=0),                 # a call that never returned
+                b"\xff\xff\xff",                                    # not a protobuf
+                agy_gen("r-3", 9)]                                     # step 9 is missing: no time
+        db = agy_db(self.root / "agy" / "sub-1.db", gens, {0: t, 4: t + 60})
+        db.close()
+        stats = self.agy_scan()
+        self.assertEqual(stats["rows"], 2)
+        r = self.req("g:r-0")
+        self.assertEqual((r["agent"], r["model"], r["ts"], r["session"], r["cwd"]),
+                         ("antigravity", "gemini-4-hydrogen", "2026-11-30T01:02:03.250Z", "root-1", "/tmp/nowhere/proj"))
+        self.assertEqual((r["input"], r["output"], r["cache_read"], r["cache_write5m"], r["reasoning"]), (1000, 300, 5000, 0, 120))
+        self.assertAlmostEqual(r["cost"], (1000 * 1.5 + 300 * 7.5 + 5000 * 0.075) / 1e6)
+        self.assertEqual(self.req("g:r-1")["model"], "gemini-4-neon")
+        self.assertIsNone(self.req("g:r-2"))
+
+    def test_antigravity_reads_the_log_of_a_live_database_and_leaves_its_folder_alone(self):
+        (self.root / "agy").mkdir()
+        t = int(datetime(2026, 11, 30, 1, 0, tzinfo=timezone.utc).timestamp())
+        db = agy_db(self.root / "agy" / "live.db", [agy_gen("r-0", 0)], {0: t}, wal=True)   # kept open, like agy
+        before = sorted(p.name for p in (self.root / "agy").iterdir())
+        self.assertIn("live.db-wal", before)
+        self.assertEqual(self.agy_scan()["rows"], 1)
+        self.assertEqual(self.agy_scan()["read"], 0)                    # unchanged: not read again
+        db.execute("INSERT INTO gen_metadata VALUES(1, ?)", (agy_gen("r-1", 0),))
+        db.commit()
+        self.assertEqual(self.agy_scan()["rows"], 2)                    # whole database again, upserts
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM requests").fetchone()[0], 2)
+        self.assertEqual(sorted(p.name for p in (self.root / "agy").iterdir()), before)
+        db.close()
+
+    def test_antigravity_windows_workspace_uri(self):
+        (self.root / "agy").mkdir()
+        agy_db(self.root / "agy" / "w.db", [agy_gen("r-0", 0)], {0: 1_790_000_000},
+               uri="file:///C:/work/My%20Project").close()
+        self.agy_scan()
+        self.assertEqual(self.req("g:r-0")["cwd"], "C:\\work\\My Project")
 
 
 class UnitTest(unittest.TestCase):
