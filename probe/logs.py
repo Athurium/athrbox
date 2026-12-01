@@ -227,7 +227,10 @@ def _agy_cwd(db):
 
 
 def _agy_ts(db, idx):
-    row = db.execute("SELECT metadata FROM steps WHERE idx = ?", (idx,)).fetchone()
+    try:
+        row = db.execute("SELECT metadata FROM steps WHERE idx = ?", (idx,)).fetchone()
+    except sqlite3.Error:
+        return None
     if not row or not isinstance(row[0], bytes):
         return None
     try:
@@ -305,7 +308,7 @@ def _read_copy(path, born, seen):
     even read-only, makes SQLite create -wal / -shm files beside it. _CHANGED when the files changed or
     could not be copied (a checkpoint between the two copies would mix states): try again. Raises
     sqlite3.Error when the copy is not a conversation database."""
-    with tempfile.TemporaryDirectory(prefix="glassbox-agy-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="glassbox-agy-", ignore_cleanup_errors=True) as tmp:
         dst = Path(tmp) / "c.db"
         try:
             shutil.copyfile(path, dst)
