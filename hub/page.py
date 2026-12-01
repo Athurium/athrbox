@@ -219,6 +219,13 @@ def _quota(conn, cfg, iso, warnings):
     return out
 
 
+def _plans(conn, cfg):
+    """Subscription plan per (account, agent) (CONTRACT §2 `plans`): private only, not in public_fields.json."""
+    codes = cfg.get("accounts") or {}
+    return [{"account": codes.get(a, a), "agent": ag, "plan": p}
+            for a, ag, p in conn.execute("SELECT account, agent, plan FROM plans ORDER BY agent, account")]
+
+
 # ------------------------------------------------------------------------------ code activity
 def _commits(conn, since_utc):
     """Commits deduplicated by hash across sources (CONTRACT §2.1): github > gitea > local. A local
@@ -499,6 +506,7 @@ def build(conn, cfg, now=None):
         "today": _today(days.get(today, blank), projects),
         "trend": [{"date": d.isoformat(), "costUsd": _trend_cost(days.get(d, blank))} for d in span[-TREND_DAYS:]],
         "quota": quota,
+        "plans": _plans(conn, cfg),
         "contributions": contributions,
         "activity": [_activity_item(c, iso) for c in commits[:ACTIVITY_MAX]],
         "machines": machines,

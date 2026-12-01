@@ -7,7 +7,7 @@ import threading
 import unittest
 import urllib.error
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -62,6 +62,20 @@ class IngestTest(unittest.TestCase):
         rep["usage"]["rows"][0]["agent"] = "gemini"
         with self.assertRaises(ingest.Rejected):
             ingest.apply(self.conn, "A", rep, NOW)
+
+    def test_plans_keep_the_newest_report_and_drop_odd_labels(self):
+        rep = report([("2026-11-17T01:00:00Z", 1)])
+        rep["plans"] = [{"account": "a_1", "agent": "codex", "plan": "Plus"},
+                        {"account": "a_2", "agent": "claude-code", "plan": "<b>x</b>"}]
+        ingest.apply(self.conn, "A", rep, NOW)
+        rep["plans"] = [{"account": "a_1", "agent": "codex", "plan": "Pro"}]
+        ingest.apply(self.conn, "A", rep, NOW + timedelta(minutes=15))
+        rep["plans"] = [{"account": "a_1", "agent": "codex", "plan": "Plus"}]       # an older report arriving late
+        ingest.apply(self.conn, "A", rep, NOW + timedelta(minutes=5))
+        self.assertEqual(self.conn.execute("SELECT account, agent, plan FROM plans").fetchall(), [("a_1", "codex", "Pro")])
+        del rep["plans"]                                                           # omitted: no news, nothing cleared
+        ingest.apply(self.conn, "A", rep, NOW + timedelta(minutes=30))
+        self.assertEqual(self.conn.execute("SELECT plan FROM plans").fetchall(), [("Pro",)])
 
     def test_old_hours_do_not_shrink_but_recent_ones_may(self):
         ingest.apply(self.conn, "A", report([("2026-11-13T05:00:00Z", 100), ("2026-11-17T01:00:00Z", 10)]), NOW)

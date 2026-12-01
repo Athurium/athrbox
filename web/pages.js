@@ -33,7 +33,7 @@ function costDelta(cost, avg){
 /* quota windows */
 function quotaArticle(q, i, multi){
   const P_ = G.pace(q, D.T0), f = q.usedPct / 100, cls = G.lvlCls(f);
-  return `<article><div class="qh"><b>${G.agTag(q.agent)} ${G.lbl('win.', q.window)}${multi ? ' ' + G.code(q.account) : ''}</b><span class="val ${cls}" style="font-size:22px">${F.pctN(q.usedPct).replace(/[.,]0(?=\D*$)/, '')}</span></div>
+  return `<article><div class="qh"><b>${G.agTag(q.agent)} ${G.lbl('win.', q.window)}${multi ? ' ' + G.code(q.account) : ''}${G.planTag(q)}</b><span class="val ${cls}" style="font-size:22px">${F.pctN(q.usedPct).replace(/[.,]0(?=\D*$)/, '')}</span></div>
     ${G.fit('qb-' + i, w => qbar(q, w))}
     <div class="qf"><span>${esc(t('quota.reset', {t: F.when(q.resetsAt)}))} · <span data-cd="${esc(q.resetsAt || '')}">${isFinite(P_.reset) ? F.cd(P_.reset - D.T0) : '—'}</span></span>${bd(esc(t(P_.hot ? 'quota.hot' : 'quota.calm')), P_.hot ? 'c-warn' : 'c-ok')}</div>
     <div class="qf" style="margin-top:3px"><span>${esc(P_.txt)}</span><span>${esc(t('quota.sample', {t: F.ago(q.sampledAt)}))}</span></div></article>`;
@@ -496,7 +496,7 @@ P.usage = params => {
   h += `<div id="sec-quota"></div>` + quotaPanel('u-quota', false);
   if(D.quota.length){
     const multi = G.multiAcct();
-    h += `<div class="grid2 even">` + D.quota.map((q, i) => G.pn('u-qh' + i, G.ph('u-qh' + i, 'gauge', 'or', `${G.agTag(q.agent)} ${G.lbl('win.', q.window)}${multi ? ' ' + G.code(q.account) : ''}`, esc(t('quota.samples', {n: q.history.length})), legend([{label: t('quota.used'), color: C.BLUE}, {label: t('quota.pace'), color: C.HI}]), 'h3') +
+    h += `<div class="grid2 even">` + D.quota.map((q, i) => G.pn('u-qh' + i, G.ph('u-qh' + i, 'gauge', 'or', `${G.agTag(q.agent)} ${G.lbl('win.', q.window)}${multi ? ' ' + G.code(q.account) : ''}${G.planTag(q)}`, esc(t('quota.samples', {n: q.history.length})), legend([{label: t('quota.used'), color: C.BLUE}, {label: t('quota.pace'), color: C.HI}]), 'h3') +
       G.fit('u-qc' + i, w => quotaChart(w, q)) + `<div class="xl flat"><span>${esc(F.when(isFinite(Date.parse(q.resetsAt)) ? new Date(Date.parse(q.resetsAt) - (G.WMS[q.window] || 0)).toISOString() : null))}</span><span>${esc(F.when(q.resetsAt))}</span></div>`)).join('') + `</div>`;
   }
 

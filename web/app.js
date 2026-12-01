@@ -132,6 +132,8 @@ function normalize(raw){
     trend: arr(g.trend).map(d => { const cu = obj(d.costUsd); return {date: str(d.date) || '', cc: num(cu['claude-code']), cx: num(cu.codex), ag: num(cu.antigravity)}; }),
     quota: arr(g.quota).map(q => ({account: q.account == null ? '' : String(q.account), agent: str(q.agent) || 'claude-code', window: str(q.window) || '7d',
       usedPct: num(q.usedPct), resetsAt: str(q.resetsAt), sampledAt: str(q.sampledAt), history: arr(q.history).map(h => ({t: str(h.t), usedPct: num(h.usedPct)})).filter(h => h.t)})),
+    /* private only (CONTRACT §2 plans): the subscription plan per quota account */
+    plans: arr(g.plans).map(p => ({account: p.account == null ? '' : String(p.account), agent: str(p.agent), plan: str(p.plan)})).filter(p => p.agent && p.plan),
     contributions: {total: num(c.total), days: arr(c.days).map(d => ({date: str(d.date) || '', count: num(d.count)})), official: numOrNull(c.githubOfficialTotal)},
     activity: arr(g.activity).map(normCommit),
     machines: arr(g.machines).map(m => {
@@ -410,6 +412,8 @@ G.pace = (q, now) => {
   const el = e * W, tEx = (100 - q.usedPct) / (q.usedPct / el), early = (reset - now) - tEx;
   return {e, reset, hot: early > 0, txt: early > 0 ? t('quota.faster', {p: Math.round(diff * 100), d: F.dur(early / 1e3)}) : t('quota.fasterOk', {p: Math.round(diff * 100)})};
 };
+/* the plan badge of a quota window's account, or '' (no plan known, e.g. an old probe or the public page) */
+G.planTag = q => { const p = D.plans.find(x => x.agent === q.agent && x.account === q.account); return p ? bd(esc(p.plan), 'c-dim') : ''; };
 G.multiAcct = () => new Set(D.quota.map(q => q.agent + '\u0000' + q.account)).size > new Set(D.quota.map(q => q.agent)).size;
 
 /* ------------------------------------------------------------------ background: today's piece (web/art.js) */

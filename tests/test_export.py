@@ -119,6 +119,12 @@ class ExportTest(unittest.TestCase):
         self.assertNotIn("extraBlock", pub)
         self.assertEqual(pub["view"], "public")
 
+    def test_plans_stay_private(self):
+        self.assertTrue(self.page["plans"])
+        pub, _ = self.run_export()
+        self.assertNotIn("plans", pub)
+        self.assertNotIn("plan", json.dumps(pub["quota"]))
+
     def test_input_placeholders_are_rebuilt_exactly(self):
         self.page["services"][0]["name"] = {"masked": True, "len": 13}
         pub, ctx = self.run_export()

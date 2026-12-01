@@ -73,6 +73,8 @@ probe = {
         {"account": "a_9c8b7a6d", "agent": "codex", "window": "5h", "usedPct": 55,
          "resetsAt": "2026-11-17T04:10:00Z", "sampledAt": zulu(NOW)},
     ],
+    "plans": [{"account": "a_1f2e3d4c", "agent": "claude-code", "plan": "Pro"},
+              {"account": "a_9c8b7a6d", "agent": "codex", "plan": "Plus"}],
     "runtimes": [{"agent": "claude-code", "version": "2.1.326", "processes": 3, "activeSessions": 2},
                  {"agent": "codex", "version": "0.99.0", "processes": 1, "activeSessions": 1}],
     "git": [{"project": "p_4d5e6f708192", "remote": False, "commits": [
@@ -147,6 +149,7 @@ page = {
         {"account": "L", "agent": "codex", "window": "7d", "usedPct": 70,
          "resetsAt": "2026-11-20T00:00:00+09:00", "sampledAt": iso(NOW), "history": []},
     ],
+    "plans": [{"account": "K", "agent": "claude-code", "plan": "Pro"}, {"account": "L", "agent": "codex", "plan": "Plus"}],
     "contributions": {"total": sum(x["count"] for x in days), "days": days},
     "activity": [
         {"t": "2026-11-17T10:12:00+09:00", "source": "github", "repo": "IT-Passport-Learning", "public": True,

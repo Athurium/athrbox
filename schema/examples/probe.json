@@ -111,6 +111,18 @@
    "sampledAt": "2026-11-17T01:30:00Z"
   }
  ],
+ "plans": [
+  {
+   "account": "a_1f2e3d4c",
+   "agent": "claude-code",
+   "plan": "Pro"
+  },
+  {
+   "account": "a_9c8b7a6d",
+   "agent": "codex",
+   "plan": "Plus"
+  }
+ ],
  "runtimes": [
   {
    "agent": "claude-code",

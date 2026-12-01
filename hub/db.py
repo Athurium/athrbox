@@ -30,6 +30,9 @@ CREATE TABLE IF NOT EXISTS quota (
   account TEXT, agent TEXT, window TEXT, sampled_at TEXT, used_pct REAL, resets_at TEXT, machine TEXT,
   PRIMARY KEY (account, agent, window, sampled_at)
 );
+-- Subscription plan per quota account (CONTRACT §1.1 "套餐"). Added without a schema bump, like
+-- commit_files. reported: when a probe last sent it; the newest report wins.
+CREATE TABLE IF NOT EXISTS plans (account TEXT, agent TEXT, plan TEXT, reported REAL, PRIMARY KEY (account, agent));
 CREATE TABLE IF NOT EXISTS runtimes (
   machine TEXT, agent TEXT, version TEXT, processes INTEGER, active INTEGER, reported REAL,
   PRIMARY KEY (machine, agent)

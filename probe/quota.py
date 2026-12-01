@@ -12,6 +12,7 @@ the window was reset and the maximum starts again there (see _envelope).
 """
 import hashlib
 import json
+import re
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -46,6 +47,30 @@ def _read_json(path):
 def claude_account():
     oa = _read_json("~/.claude.json").get("oauthAccount") or {}
     return oa.get("accountUuid") or oa.get("organizationUuid")
+
+
+_PLAN = re.compile(r"[A-Za-z0-9][A-Za-z0-9 .+-]{0,39}")
+
+
+def plan_label(raw):
+    """A plan code as a short display name, or None: "self_serve_business_x" -> "Business X". Generic on
+    purpose (no marketing names are made up); only letters, digits, space, '.', '+', '-' pass."""
+    if not isinstance(raw, str):
+        return None
+    words = [w for w in re.split(r"[_\s]+", raw.strip()) if w]
+    if words[:2] == ["self", "serve"]:
+        words = words[2:]
+    s = " ".join(w if any(c.isupper() for c in w) else w.capitalize() for w in words)[:40].strip()
+    return s if _PLAN.fullmatch(s) else None
+
+
+def claude_plan():
+    """The plan Claude Code shows for the login (only these keys are read; oauthAccount also holds
+    the e-mail and names): its display name, else the organisation type without "claude_"."""
+    oa = _read_json("~/.claude.json").get("oauthAccount") or {}
+    org = oa.get("organizationType")
+    return plan_label(oa.get("planDisplayName")) or plan_label(org[7:] if isinstance(org, str)
+                                                               and org.startswith("claude_") else org)
 
 
 def codex_account():
@@ -130,7 +155,12 @@ def claude_samples(paths, since):
 
 
 def codex_samples(roots, since):
-    raw = []
+    return _envelope(_codex_scan(roots, since)[0])
+
+
+def _codex_scan(roots, since):
+    """(raw samples, plan_type of the newest rate_limits that names one, or None)."""
+    raw, plan = [], (0, None)
     for root in roots:
         root = Path(root).expanduser()
         if not root.is_dir():
@@ -153,6 +183,8 @@ def codex_samples(roots, since):
                         continue
                     if ts < since or not isinstance(rl, dict):
                         continue
+                    if isinstance(rl.get("plan_type"), str) and ts >= plan[0]:
+                        plan = (ts, rl["plan_type"])
                     for slot in ("primary", "secondary"):
                         v = rl.get(slot)
                         if not isinstance(v, dict):
@@ -160,17 +192,26 @@ def codex_samples(roots, since):
                         w = CODEX_WINDOWS.get(v.get("window_minutes"))
                         if w and isinstance(v.get("used_percent"), (int, float)) and isinstance(v.get("resets_at"), (int, float)):
                             raw.append((ts, w, float(v["used_percent"]), float(v["resets_at"]), str(f)))      # one transcript = one session
-    return _envelope(raw)
+    return raw, plan[1]
 
 
 def collect(cfg, days=8, now=None):
+    return collect_with_plans(cfg, days, now)[0]
+
+
+def collect_with_plans(cfg, days=8, now=None):
+    """(quota samples, plans). plans: one {"account", "agent", "plan"} per agent whose plan is known
+    here (CONTRACT §1.1 "套餐"); Antigravity keeps no plan on disk, so it has none."""
     since = (now or time.time()) - days * 86400
     salt = cfg.get("account_salt", "glassbox")
-    out = []
-    for agent, account, samples in (
-            ("claude-code", claude_account(), claude_samples(cfg.get("claude_quota_samples", []), since)),
-            ("codex", codex_account(), codex_samples(cfg["codex_roots"], since))):
+    raw, codex_plan = _codex_scan(cfg["codex_roots"], since)
+    out, plans = [], []
+    for agent, account, samples, plan in (
+            ("claude-code", claude_account(), claude_samples(cfg.get("claude_quota_samples", []), since), claude_plan()),
+            ("codex", codex_account(), _envelope(raw), plan_label(codex_plan))):
         code = account_code(account, salt)
         out += [{"account": code, "agent": agent, "window": w, "usedPct": pct,
                  "resetsAt": _zulu(reset), "sampledAt": _zulu(t)} for t, w, pct, reset in samples]
-    return out
+        if plan and account:
+            plans.append({"account": code, "agent": agent, "plan": plan})
+    return out, plans

@@ -5,6 +5,7 @@ raises Rejected (HTTP 400) and the whole report is rolled back.
 """
 import hashlib
 import math
+import re
 import sqlite3
 import time
 from datetime import datetime, timedelta, timezone
@@ -15,6 +16,7 @@ SHRINK = 0.95
 MAX_INT = 2 ** 53
 OTHER = "p_other"
 AGENTS = ("claude-code", "codex", "antigravity")   # CONTRACT §0; hub/page.py keeps the same order
+PLAN = re.compile(r"[A-Za-z0-9][A-Za-z0-9 .+-]{0,39}")   # plan display names (CONTRACT §1.1 "套餐")
 
 
 class Rejected(Exception):
@@ -118,6 +120,14 @@ def apply(conn, machine, rep, now=None):
                                  _str(q["account"], "account", 40), _agent(q["agent"]), _window(q["window"]),
                                  _zulu(q["sampledAt"], "sampledAt"), _num(q["usedPct"], "usedPct"),
                                  _zulu(q["resetsAt"], "resetsAt"), machine))
+            for i, pl in enumerate(_list(rep.get("plans") or [], "plans")):
+                pl = _dict(pl, f"plans[{i}]")
+                label = pl.get("plan")
+                if not (isinstance(label, str) and PLAN.fullmatch(label)):
+                    continue                    # an odd label is dropped, never the report
+                conn.execute("INSERT INTO plans(account, agent, plan, reported) VALUES(?,?,?,?) ON CONFLICT(account, agent) "
+                             "DO UPDATE SET plan=excluded.plan, reported=excluded.reported WHERE excluded.reported >= plans.reported",
+                             (_str(pl["account"], "account", 40), _agent(pl["agent"]), label, now.timestamp()))
             if "runtimes" in rep:
                 rts = [_dict(r, "runtime") for r in _list(rep["runtimes"], "runtimes")]
                 conn.execute("DELETE FROM runtimes WHERE machine=?", (machine,))

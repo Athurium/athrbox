@@ -327,6 +327,13 @@ class PageTest(unittest.TestCase):
         self.assertIn(("a_2", "5h"), q)                                       # unnamed: hash in the private view
         self.assertTrue(any(w["kind"] == "unnamed-account" for w in p["warnings"]))
 
+    def test_plans_use_the_account_code(self):
+        self.conn.execute("INSERT INTO plans VALUES('a_1', 'claude-code', 'Pro', 1)")
+        self.conn.execute("INSERT INTO plans VALUES('a_2', 'codex', 'Plus', 1)")
+        p = self.build({**CFG, "accounts": {"a_1": "K"}})
+        self.assertEqual(p["plans"], [{"account": "K", "agent": "claude-code", "plan": "Pro"},
+                                      {"account": "a_2", "agent": "codex", "plan": "Plus"}])
+
     # ---- serving the private view
     def test_html_inlines_data_safely(self):
         tpl = '<html><script id="gb-data"></script><script>go()</script></html>'

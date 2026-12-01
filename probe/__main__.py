@@ -71,7 +71,7 @@ def build_report(conn, cfg, days, rebaseline=False):
     body = report.usage(conn, cfg["machine"], days=days, aliases=cfg["ssh_aliases"])
     if rebaseline:
         body["usage"]["rebaseline"] = True
-    body["quota"] = quota.collect(cfg)
+    body["quota"], body["plans"] = quota.collect_with_plans(cfg)
     body["git"], used = local.git_activity(conn, cfg)
     body["projects"].update(used)
     body["runtimes"] = local.runtimes(cfg)

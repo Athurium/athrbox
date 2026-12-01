@@ -577,6 +577,18 @@
    "history": []
   }
  ],
+ "plans": [
+  {
+   "account": "K",
+   "agent": "claude-code",
+   "plan": "Pro"
+  },
+  {
+   "account": "L",
+   "agent": "codex",
+   "plan": "Plus"
+  }
+ ],
  "contributions": {
   "total": 1575,
   "days": [
