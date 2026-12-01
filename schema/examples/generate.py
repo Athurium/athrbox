@@ -86,8 +86,8 @@ trend = []
 for k in range(30):
     d = date(2026, 10, 19) + timedelta(days=k)
     trend.append({"date": d.isoformat(), "costUsd": {"claude-code": round(rnd.uniform(5, 45), 2),
-                                                      "codex": round(rnd.uniform(0, 9), 2)}})
-trend[-1]["costUsd"] = {"claude-code": 41.2, "codex": 7.5}
+                                                      "codex": round(rnd.uniform(0, 9), 2), "antigravity": 0.0}})
+trend[-1]["costUsd"] = {"claude-code": 41.2, "codex": 7.5, "antigravity": 0.0}
 
 today_d = date(2026, 11, 17)
 start = today_d - timedelta(days=52 * 7 + (today_d.isoweekday() % 7))   # the Sunday 53 weeks back

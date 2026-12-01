@@ -14,6 +14,7 @@ PROTECT_AFTER = timedelta(days=2)      # hours older than this are protected aga
 SHRINK = 0.95
 MAX_INT = 2 ** 53
 OTHER = "p_other"
+AGENTS = ("claude-code", "codex", "antigravity")   # CONTRACT §0; hub/page.py keeps the same order
 
 
 class Rejected(Exception):
@@ -167,8 +168,8 @@ def apply(conn, machine, rep, now=None):
 
 
 def _agent(v):
-    if v not in ("claude-code", "codex"):
-        raise Rejected("agent must be claude-code or codex")
+    if v not in AGENTS:
+        raise Rejected("agent must be one of " + ", ".join(AGENTS))
     return v
 
 

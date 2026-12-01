@@ -1,6 +1,6 @@
 {
- "_note": "USD per million tokens. Source: docs/reference/pricing-2026-11-17.md (official pages, queried 2026-11-17) and docs/reference/pricing-2026-11-26.md (GPT-6.2, queried 2026-11-26). Keys are base model IDs; '<model>:fast' is fast mode. A model missing here, or a token kind with no price, makes the request unpriced (costUsd null) — never guessed. OpenAI cache writes were not published for older models; following common practice they are priced at 1.25x input (marked by 'cacheWriteEstimated'). Haiku 5.5 'longContext.over' is compared with the request's whole prompt: input + cacheRead + cacheWrite. GPT-6.2 'longContext.over' is 272K input tokens (input + cacheRead + cacheWrite), as published.",
- "version": "2026-11-26",
+ "_note": "USD per million tokens. Source: docs/reference/pricing-2026-11-17.md (official pages, queried 2026-11-17), docs/reference/pricing-2026-11-26.md (GPT-6.2, queried 2026-11-26) and docs/reference/pricing-2026-12-01.md (Gemini 4, queried 2026-12-01). Keys are base model IDs; '<model>:fast' is fast mode. A model missing here, or a token kind with no price, makes the request unpriced (costUsd null) — never guessed. OpenAI cache writes were not published for older models; following common practice they are priced at 1.25x input (marked by 'cacheWriteEstimated'). Haiku 5.5 'longContext.over' is compared with the request's whole prompt: input + cacheRead + cacheWrite. GPT-6.2 'longContext.over' is 272K input tokens (input + cacheRead + cacheWrite), as published.",
+ "version": "2026-12-01",
  "models": {
   "claude-fable-5-2": {
    "input": 8,
@@ -193,6 +193,21 @@
     "cacheRead": 0.2,
     "cacheWrite5m": 5
    }
+  },
+  "gemini-4-carbon": {
+   "input": 4,
+   "output": 20,
+   "cacheRead": 0.2
+  },
+  "gemini-4-neon": {
+   "input": 3,
+   "output": 15,
+   "cacheRead": 0.15
+  },
+  "gemini-4-hydrogen": {
+   "input": 1.5,
+   "output": 7.5,
+   "cacheRead": 0.075
   }
  }
 }

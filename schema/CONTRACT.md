@@ -17,10 +17,10 @@
   - 其余所有汇总金额只累加已定价的部分，永远不是 `null`；同时附带 `unpricedRequests`，记录有多少请求没算进去。
   - 计价使用的价格表版本写进 `pricingVersion`（例如 `"2026-11-17"`）。价格表更新后，hub 可以要求探针重新上报。
 - **Token**：`{input, output, cacheRead, cacheWrite, reasoning}`，全部是整数。
-  - `input` 不含缓存部分：Codex 的 `input_tokens` 要先减去 `cached_input_tokens`。
+  - `input` 不含缓存部分：Codex 的 `input_tokens` 要先减去 `cached_input_tokens`。Antigravity 记录的 input 本来就不含缓存读取。
   - `reasoning` 是 `output` 的一部分，不额外计入总量。
   - 总量 = input + output + cacheRead + cacheWrite。
-- **Agent**：`"claude-code"` | `"codex"`。
+- **Agent**：`"claude-code"` | `"codex"` | `"antigravity"`（Antigravity CLI，Google 的 Gemini 编码 agent）。旧 hub 不认识的 agent 会让整份报告被拒，所以先部署 hub，再更新探针。
 - **模型**：去掉日期后缀的基础 ID。fast 模式记为 `<model>:fast`。探针要把云厂商的 ARN 或推理配置名还原成基础模型名，还原不了就记为 `"other"`。
 
 ### 0.1 可隐藏文本 `Text`
@@ -176,7 +176,7 @@
 - `trend` 的最后一项必须是今天，它的值与 `today` 一致。
 - 其余规则（`hub/page.py`）：
   - 切日、切小时按 hub 配置的 `tz`。前后半年内只要有一个偏移不是整点（例如夏令时切成半小时偏移），就拒绝生成。页面里的时间一律换算成这个时区的偏移。
-  - `trend` 每一项都有 `claude-code` 和 `codex` 两个键，没有用量的日子为 0。
+  - `trend` 每一项都有 `claude-code`、`codex` 和 `antigravity` 三个键，没有用量的日子为 0。
   - `quota`：每个 `(account, agent, window)` 取最新样本（`resetsAt` 早于该账号该 agent 最新样本的窗口不输出）；`history` 是 `resetsAt - 窗口长度` 之后的样本。代号来自 hub 配置 `[accounts]`，没配的显示哈希，并在 `warnings` 里提示。
   - `services`：容器（Beszel 统计 / Docker 状态）和 Kuma 监控按 `(machine, 名字归一化后相等)` 合并；名字不同的用 hub 配置 `[services.merge]`（监控名 → 容器名）指定。没有配置机器的监控，只有在匹配的容器名在所有机器里唯一时才合并；否则单独成一行，`machine` 为 `null`。合并行用监控名，状态取两者中更差的。
   - `runtimes[].stale`：该机器探针超过 15 分钟没有上报。`machines[].online`：Beszel 15 分钟内报告在线，或探针 15 分钟内上报过。

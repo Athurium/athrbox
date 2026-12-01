@@ -51,6 +51,18 @@ class IngestTest(unittest.TestCase):
         self.assertEqual(self.hours(), {"2026-11-17T01:00:00Z": 12})
         self.assertEqual(self.conn.execute("SELECT SUM(count) FROM sessions").fetchone()[0], 1)
 
+    def test_antigravity_rows_are_accepted_and_unknown_agents_are_not(self):
+        rep = report([("2026-11-17T01:00:00Z", 3)])
+        for r in rep["usage"]["rows"] + rep["usage"]["sessions"]:
+            r["agent"] = "antigravity"
+        rep["usage"]["rows"][0]["model"] = "gemini-4-neon"
+        ingest.apply(self.conn, "A", rep, NOW)
+        self.assertEqual(self.conn.execute("SELECT agent, model, requests FROM usage").fetchall(),
+                         [("antigravity", "gemini-4-neon", 3)])
+        rep["usage"]["rows"][0]["agent"] = "gemini"
+        with self.assertRaises(ingest.Rejected):
+            ingest.apply(self.conn, "A", rep, NOW)
+
     def test_old_hours_do_not_shrink_but_recent_ones_may(self):
         ingest.apply(self.conn, "A", report([("2026-11-13T05:00:00Z", 100), ("2026-11-17T01:00:00Z", 10)]), NOW)
         ingest.apply(self.conn, "A", report([("2026-11-13T05:00:00Z", 40), ("2026-11-17T01:00:00Z", 5)]), NOW)
