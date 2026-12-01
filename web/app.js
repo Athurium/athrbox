@@ -286,8 +286,8 @@ G.AGENTS = [{id: 'claude-code', label: 'Claude Code', short: 'Claude', cls: 'c-f
   {id: 'antigravity', label: 'Antigravity', short: 'Agy', cls: 'c-ag', col: AGC, k: 'ag'}];
 const AGI = a => G.AGENTS.find(x => x.id === a);
 G.AG = a => AGI(a) ? AGI(a).label : esc(a);
-G.agCls = a => AGI(a) ? AGI(a).cls : 'c-fg';
-G.agCol = a => AGI(a) ? AGI(a).col : BLUE;
+G.agCls = a => AGI(a) ? AGI(a).cls : 'c-dim';   /* an agent this page does not know yet: neutral */
+G.agCol = a => AGI(a) ? AGI(a).col : DIM;
 G.agTag = a => bd(G.AG(a), G.agCls(a), true);
 G.code = id => `<span class="code" title="${esc(id)}">${esc(id)}</span>`;
 /* machine chip: the code in the machine's colour with its icon; unknown ids get the defaults */
@@ -427,8 +427,9 @@ function art(){
   G.capText = () => {
     const name = t('art.name.' + nn);
     $('cap0').textContent = t('art.cap', {n: A.ymd, id: nn, name}) + (A.src ? ' · ' + t('art.credit', {src: A.src}) : '') + (A.id !== A.auto ? ' · ' + t('art.preview') : '');
-    /* the split line only under pieces that draw their data in the two interface colours */
-    $('capMid').innerHTML = A.split ? `<span style="color:${BLUE}">■</span> Claude Code ${F.pct(share)}&emsp;<span style="color:${OR}">■</span> Codex ${F.pct(1 - share)}` : '';
+    /* the split line only under pieces that draw their data in the two interface colours, and only when Claude Code or
+       Codex made requests (the art leaves Antigravity out) */
+    $('capMid').innerHTML = A.split && cc + cx ? `<span style="color:${BLUE}">■</span> Claude Code ${F.pct(share)}&emsp;<span style="color:${OR}">■</span> Codex ${F.pct(1 - share)}` : '';
     /* narrow screens (the art's own phone breakpoint) use a shorter legend where the drawn count differs from the full one */
     const lk = cv.clientWidth < 640 && G.has('art.legendS.' + nn) ? 'art.legendS.' + nn : 'art.legend.' + nn;
     $('cap1').textContent = t(lk, {n: F.n(A.n), tok: F.tok(totTok)});

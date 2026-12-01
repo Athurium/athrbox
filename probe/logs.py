@@ -10,6 +10,7 @@ import os
 import re
 import shutil
 import sqlite3
+import sys
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -169,9 +170,11 @@ def _pb(b):
             if i + ln > n:
                 raise ValueError("length")
             v, i = b[i:i + ln], i + ln
-        elif w in (1, 5):
+        elif w in (1, 5):                      # fixed width: a tuple, so int / bytes lookups skip it
             ln = 8 if w == 1 else 4
-            v, i = b[i:i + ln], i + ln
+            if i + ln > n:
+                raise ValueError("length")
+            v, i = (w, b[i:i + ln]), i + ln
         else:
             raise ValueError("wire type")
         out.append((f, v))
@@ -188,6 +191,10 @@ def _pb1(msg, f, kind=None):
     return None
 
 
+_MODEL_ID = re.compile(r"[a-z0-9][a-z0-9.\-]{0,60}")
+_MAX = 2 ** 53                                 # larger counts are corrupt (the hub refuses them anyway)
+
+
 def _agy_model(gen):
     m = _pb1(gen, 19, bytes)
     m = m.decode("utf-8", "replace") if m else None
@@ -195,20 +202,22 @@ def _agy_model(gen):
         d = _pb1(gen, 21, bytes)
         d = re.sub(r"\s*\(.*\)\s*$", "", d.decode("utf-8", "replace")) if d else ""
         m = re.sub(r"\s+", "-", d.strip().lower()) or None
-    if not m:
-        return "other"
-    return re.sub(r"-tiered-[a-z0-9]+$", "", _base_model(m))   # thinking-level variants share a price
+    m = re.sub(r"-tiered-[a-z0-9]+$", "", _base_model(m)) if m else ""   # thinking-level variants share a price
+    # an undocumented format may move fields: never let arbitrary text leave the machine as a model id
+    return m if _MODEL_ID.fullmatch(m) else "other"
 
 
 def _agy_cwd(db):
-    row = db.execute("SELECT data FROM trajectory_metadata_blob LIMIT 1").fetchone()
     try:
-        uri = _pb1(_pb(_pb1(_pb(row[0]), 1, bytes) or b""), 1, bytes) if row and row[0] else None
-    except ValueError:
+        row = db.execute("SELECT data FROM trajectory_metadata_blob LIMIT 1").fetchone()
+        if not row or not isinstance(row[0], bytes):
+            return None
+        uri = _pb1(_pb(_pb1(_pb(row[0]), 1, bytes) or b""), 1, bytes)
+        if not uri:
+            return None
+        u = urlparse(uri.decode("utf-8", "replace"))
+    except (sqlite3.Error, ValueError):
         return None
-    if not uri:
-        return None
-    u = urlparse(uri.decode("utf-8", "replace"))
     if u.scheme != "file":
         return None
     path = unquote(u.path)
@@ -219,48 +228,61 @@ def _agy_cwd(db):
 
 def _agy_ts(db, idx):
     row = db.execute("SELECT metadata FROM steps WHERE idx = ?", (idx,)).fetchone()
+    if not row or not isinstance(row[0], bytes):
+        return None
     try:
-        t = _pb(_pb1(_pb(row[0]), 1, bytes) or b"") if row and row[0] else []
-    except ValueError:
+        t = _pb(_pb1(_pb(row[0]), 1, bytes) or b"")
+        sec, ns = _pb1(t, 1, int), _pb1(t, 2, int) or 0
+        if not sec or sec > 32503680000 or ns >= 10 ** 9:   # after the year 3000: not a time
+            return None
+        dt = datetime.fromtimestamp(sec + ns / 1e9, timezone.utc)
+    except (ValueError, OverflowError, OSError):
         return None
-    sec, ns = _pb1(t, 1, int), _pb1(t, 2, int) or 0
-    if not sec:
-        return None
-    dt = datetime.fromtimestamp(sec + ns / 1e9, timezone.utc)
     return dt.strftime("%Y-%m-%dT%H:%M:%S.") + f"{dt.microsecond // 1000:03d}Z"
 
 
+def _agy_row(db, stem, born, cwd, idx, data):
+    if not isinstance(data, bytes):
+        return None
+    gen = _pb(_pb1(_pb(data), 1, bytes) or b"")
+    use = _pb(_pb1(gen, 4, bytes) or b"")
+    kv = {}
+    for f, v in gen:
+        if f == 20 and isinstance(v, bytes):
+            pair = _pb(v)
+            k, val = _pb1(pair, 1, bytes), _pb1(pair, 2, bytes)
+            if k is not None and val is not None:
+                kv[k.decode("utf-8", "replace")] = val.decode("utf-8", "replace")
+    tok = [_int(_pb1(use, f, int)) for f in (2, 3, 4, 5, 9)]
+    if any(v >= _MAX for v in tok):
+        return None
+    inp, out, cw, cr, think = tok
+    if not (inp or out or cw or cr):
+        return None                            # a call that never returned
+    step = kv.get("last_step_index", "")
+    if not step.isdigit() or len(step) > 9:
+        return None
+    ts = _agy_ts(db, int(step))
+    if ts is None:
+        return None
+    rid = (kv.get("request_id") or f"{stem}-{idx}")[:200]
+    # subagents have their own database; root_cascade_id groups them under the conversation
+    session = (kv.get("root_cascade_id") or kv.get("cascade_id") or stem)[:200]
+    return _row("g:" + rid, "antigravity", ts, _agy_model(gen), session, cwd, born,
+                inp, out, cr, cw, 0, think)
+
+
 def antigravity_rows(db, stem, born):
-    """Request rows of one conversation database (an open sqlite3 connection)."""
+    """Request rows of one conversation database (an open sqlite3 connection). A row that does not
+    parse is skipped; a database without gen_metadata raises sqlite3.Error."""
     cwd = _agy_cwd(db)
     for idx, data in db.execute("SELECT idx, data FROM gen_metadata ORDER BY idx").fetchall():
         try:
-            gen = _pb(_pb1(_pb(data or b""), 1, bytes) or b"")
-            use = _pb(_pb1(gen, 4, bytes) or b"")
-            kv = {}
-            for f, v in gen:
-                if f == 20 and isinstance(v, bytes):
-                    pair = _pb(v)
-                    k, val = _pb1(pair, 1, bytes), _pb1(pair, 2, bytes)
-                    if k is not None and val is not None:
-                        kv[k.decode("utf-8", "replace")] = val.decode("utf-8", "replace")
-        except ValueError:
+            r = _agy_row(db, stem, born, cwd, idx, data)
+        except (ValueError, TypeError, OverflowError):
             continue
-        n = lambda f: _int(_pb1(use, f, int))
-        inp, out, cw, cr, think = n(2), n(3), n(4), n(5), n(9)
-        if not (inp or out or cw or cr):
-            continue                           # a call that never returned
-        try:
-            ts = _agy_ts(db, int(kv.get("last_step_index", "")))
-        except ValueError:
-            ts = None
-        if ts is None:
-            continue
-        rid = kv.get("request_id") or f"{stem}-{idx}"
-        # subagents have their own database; root_cascade_id groups them under the conversation
-        session = kv.get("root_cascade_id") or kv.get("cascade_id") or stem
-        yield _row("g:" + rid, "antigravity", ts, _agy_model(gen), session, cwd, born,
-                   inp, out, cr, cw, 0, think)
+        if r is not None:
+            yield r
 
 
 def _db_stat(path):
@@ -275,10 +297,14 @@ def _db_stat(path):
     return st, mtime, size
 
 
+_CHANGED = object()
+
+
 def _read_copy(path, born, seen):
     """Rows of a copy of the database and its log, taken in a scratch directory: opening the original,
-    even read-only, makes SQLite create -wal / -shm files beside it. None when the files changed while
-    being copied (a checkpoint between the two copies would mix states) or the copy does not open."""
+    even read-only, makes SQLite create -wal / -shm files beside it. _CHANGED when the files changed or
+    could not be copied (a checkpoint between the two copies would mix states): try again. Raises
+    sqlite3.Error when the copy is not a conversation database."""
     with tempfile.TemporaryDirectory(prefix="glassbox-agy-") as tmp:
         dst = Path(tmp) / "c.db"
         try:
@@ -287,21 +313,20 @@ def _read_copy(path, born, seen):
             if wal.exists():
                 shutil.copyfile(wal, Path(str(dst) + "-wal"))
             if _db_stat(path)[1:] != seen:
-                return None
+                return _CHANGED
         except OSError:
-            return None
-        db = None
+            return _CHANGED
+        db = sqlite3.connect(dst, timeout=5)
         try:
-            db = sqlite3.connect(dst, timeout=5)
             return list(antigravity_rows(db, path.stem, born))
-        except sqlite3.Error:
-            return None
         finally:
-            if db is not None:
-                db.close()
+            db.close()
 
 
-def scan_antigravity(conn, roots, stats):
+def scan_antigravity(conn, roots, stats, warn=None):
+    """A database that cannot be read is noted once per change (warn) and not copied again until it
+    changes; one that keeps changing while copied is tried again at the next scan."""
+    warn = warn or (lambda m: print("warning:", m, file=sys.stderr))
     known = {r[0]: r[1:] for r in conn.execute("SELECT path, mtime, size FROM files WHERE agent = 'antigravity'")}
     for root in roots:
         root = Path(root).expanduser()
@@ -309,20 +334,29 @@ def scan_antigravity(conn, roots, stats):
             continue
         for path in sorted(root.glob("*.db")):
             stats["files"] += 1
-            key, batch = str(path), None
+            key, batch = str(path), _CHANGED
             for _ in range(3):                 # a live conversation may write while it is being copied
                 try:
                     st_, mtime, size = _db_stat(path)
                 except OSError:
+                    batch = None
                     break
                 if known.get(key) == (mtime, size):
+                    batch = None
                     break
                 born = _born(st_)
-                batch = _read_copy(path, born, (mtime, size))
-                if batch is not None:
+                try:
+                    batch = _read_copy(path, born, (mtime, size))
+                except Exception as e:         # never let one odd file stop the whole report
+                    warn(f"antigravity: {path.name} not read ({type(e).__name__})")
+                    batch = []
+                if batch is not _CHANGED:
                     break
             if batch is None:
-                continue                       # unchanged, gone, still changing or not a conversation
+                continue                       # unchanged or gone
+            if batch is _CHANGED:
+                warn(f"antigravity: {path.name} kept changing while copied; next scan")
+                continue
             if batch:
                 conn.executemany(state.UPSERT, batch)
             conn.execute(

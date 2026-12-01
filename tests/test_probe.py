@@ -240,6 +240,39 @@ class ProbeTest(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in (self.root / "agy").iterdir()), before)
         db.close()
 
+    def test_antigravity_odd_values_skip_a_row_or_a_file_never_the_scan(self):
+        (self.root / "agy").mkdir()
+        t = 1_790_000_000
+        gens = [agy_gen("ok", 0),
+                agy_gen("huge", 0, inp=2 ** 64 - 1),                  # int64 -1 / sentinel
+                agy_gen("far", 0, root="r" * 300)]                     # long ids are cut, not refused
+        db = agy_db(self.root / "agy" / "a.db", gens, {0: t, 1: 10 ** 15}, uri="file://[x/proj")
+        db.executemany("INSERT INTO gen_metadata VALUES(?, ?)", [
+            (10, agy_gen("bigidx", "99999999999999999999")),           # overflows SQLite's integer
+            (11, agy_gen("time", 1)),                                  # step 1 is far in the future
+            (12, "text, not a blob"), (13, 42), (14, agy_gen("idx", "x"))])
+        db.execute("INSERT INTO steps VALUES(2, 7)")
+        db.execute("INSERT INTO gen_metadata VALUES(15, ?)", (agy_gen("intmeta", 2),))
+        db.commit()
+        db.close()
+        (self.root / "agy" / "notes.db").write_bytes(b"not sqlite at all")
+        sqlite3.connect(self.root / "agy" / "other.db").execute("CREATE TABLE x(a)").connection.close()
+        warned = []
+        stats = {"files": 0, "read": 0, "bytes": 0, "rows": 0}
+        logs.scan_antigravity(self.conn, [self.root / "agy"], stats, warn=warned.append)
+        ids = {r[0] for r in self.conn.execute("SELECT id FROM requests")}
+        self.assertEqual(ids, {"g:ok", "g:far"})
+        self.assertIsNone(self.req("g:ok")["cwd"])
+        self.assertEqual(len(self.req("g:far")["session"]), 200)
+        self.assertEqual(sorted(w.split()[1] for w in warned), ["notes.db", "other.db"])
+        stats = {"files": 0, "read": 0, "bytes": 0, "rows": 0}
+        logs.scan_antigravity(self.conn, [self.root / "agy"], stats, warn=warned.append)
+        self.assertEqual((stats["read"], len(warned)), (0, 2))       # odd files are not copied again
+
+    def test_antigravity_model_ids_are_checked(self):
+        gen = logs._pb(logs._pb1(logs._pb(agy_gen("m", 0, name="Some <b>free</b> text")), 1, bytes))
+        self.assertEqual(logs._agy_model(gen), "other")
+
     def test_antigravity_windows_workspace_uri(self):
         (self.root / "agy").mkdir()
         agy_db(self.root / "agy" / "w.db", [agy_gen("r-0", 0)], {0: 1_790_000_000},
