@@ -22,6 +22,8 @@ Config (TOML, optional; defaults shown):
     jobs = []                           # [{name, path, ok = "success regex"}]
     hub_url = "https://glassbox.<tailnet>.ts.net"
     hub_token_file = "~/.glassbox/hub.token"
+    hub_alert_url_file = ""             # only with --every: a private file holding an ntfy-style topic URL;
+    hub_alert_after = 2                 # after this many pushes in a row cannot reach the hub, POST an alert
     [ssh_aliases]                       # ssh host alias -> real host, for remote normalization
 """
 import argparse
@@ -41,7 +43,10 @@ from . import local, logs, pricing, quota, report, state
 DEFAULTS = {"machine": "A", "tz": "Asia/Tokyo", "state": "~/.glassbox/probe.sqlite",
             "claude_roots": ["~/.claude/projects"], "codex_roots": ["~/.codex/sessions"],
             "antigravity_roots": ["~/.gemini/antigravity-cli/conversations"], "ssh_aliases": {},
-            "claude_quota_samples": [], "antigravity_quota_samples": [], "account_salt": "glassbox"}
+            "claude_quota_samples": [], "antigravity_quota_samples": [], "account_salt": "glassbox",
+            "hub_alert_url_file": "", "hub_alert_after": 2}
+EXIT_UNREACHABLE = 75                   # `push` could not reach the hub at all (EX_TEMPFAIL; not 3, Windows abort())
+EXIT_REFUSED = 4                        # the hub answered and refused the report (a crash is 1)
 
 
 def load_config(path):
@@ -102,13 +107,13 @@ def cmd_push(conn, cfg, args):
             print("pushed:", r.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
         print(f"hub refused ({e.code}): {e.read().decode('utf-8', 'replace')}", file=sys.stderr)
-        sys.exit(1)
+        sys.exit(EXIT_REFUSED)
     except urllib.error.URLError as e:
         print(f"hub unreachable: {e.reason}", file=sys.stderr)
-        sys.exit(1)
+        sys.exit(EXIT_UNREACHABLE)
     except (OSError, http.client.HTTPException) as e:
         print(f"hub connection failed: {type(e).__name__}", file=sys.stderr)
-        sys.exit(1)
+        sys.exit(EXIT_UNREACHABLE)
 
 
 def cmd_daily(conn, cfg, args):
@@ -131,20 +136,99 @@ def cmd_daily(conn, cfg, args):
         print(f"{d:10} {agent:11} {a[0]:6} {a[1]:11} {a[2]:11} {a[3]:13} {a[4]:12} {a[5]:9.2f} {a[6]}")
 
 
-def push_every(argv, seconds, run=subprocess.run, sleep=time.sleep):
+def push_every(argv, seconds, run=subprocess.run, sleep=time.sleep, alert=None):
     """Resident mode for a supervisor that keeps the process alive (macOS launchd KeepAlive, whose
     StartInterval timer was seen to stop firing). One `push` child per cycle, so every cycle runs the
     code now in the clone, and a failed push (exit 1, a crash) is logged by the child and never ends the
-    loop: the next try is `seconds` later, not a fast respawn."""
+    loop: the next try is `seconds` later, not a fast respawn.
+
+    `alert` (a HubAlert or None) hears each cycle's outcome: it raises the alarm when the hub has been
+    unreachable for several cycles in a row. The hub's own monitor runs beside the hub, so it cannot
+    report the hub's machine being down; this loop, on another machine, can."""
     root = Path(__file__).resolve().parents[1]
     while True:
+        code = None
         try:
-            run([sys.executable, "-m", "probe", *argv], cwd=root, check=False, timeout=seconds)
+            code = run([sys.executable, "-m", "probe", *argv], cwd=root, check=False, timeout=seconds).returncode
         except subprocess.TimeoutExpired:
             print(f"push took longer than {seconds} s: stopped", file=sys.stderr, flush=True)
         except OSError as e:
             print(f"push could not start: {type(e).__name__}", file=sys.stderr, flush=True)
+        if alert is not None and code in (0, EXIT_REFUSED, EXIT_UNREACHABLE):
+            try:                              # only outcomes that say something about the hub; a crash says nothing
+                alert.outcome(code == EXIT_UNREACHABLE)
+            except Exception as e:            # the alert must never end the loop
+                print(f"alert error: {type(e).__name__}", file=sys.stderr, flush=True)
         sleep(seconds)
+
+
+def _stamp():
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def post_alert(url, title, text, priority):
+    """POST one plain-text message to an ntfy-style topic URL. Returns True when it was accepted."""
+    import urllib.request
+    try:
+        req = urllib.request.Request(url, method="POST", data=text.encode("utf-8"),
+                                     headers={"Title": title, "Priority": priority, "Tags": "glassbox",
+                                              "Content-Type": "text/plain; charset=utf-8"})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return 200 <= r.status < 300
+    except Exception as e:                    # never let an alert stop the loop; never echo the URL
+        print(f"{_stamp()} alert not sent: {type(e).__name__}", file=sys.stderr, flush=True)
+        return False
+
+
+class HubAlert:
+    """Counts pushes in a row that could not reach the hub. At `after` it posts one alert; the first
+    push after that which reaches the hub (accepted or refused) posts one 'reachable again'. An alert
+    that could not be sent (no network here either) is tried again on the next unreachable push, and
+    a 'reachable again' that could not be sent on the next push that reaches the hub.
+    The message names only this machine's code and the duration: the topic is a third-party service."""
+
+    def __init__(self, url, machine, seconds, after=2, post=post_alert):
+        self.url, self.machine, self.seconds, self.post = url, machine, seconds, post
+        self.after = max(1, int(after))
+        self.misses = 0
+        self.sent = False
+
+    def outcome(self, unreachable):
+        if unreachable:
+            self.misses += 1
+            if self.misses >= self.after and not self.sent:
+                mins = self.misses * self.seconds // 60
+                print(f"{_stamp()} hub unreachable for {self.misses} pushes: sending an alert",
+                      file=sys.stderr, flush=True)
+                self.sent = self.post(self.url, "glassbox hub unreachable",
+                                      f"{self.machine} could not reach the hub for {self.misses} pushes "
+                                      f"in a row (about {mins} min).", "high")
+            return
+        if self.sent:
+            mins = self.misses * self.seconds // 60
+            print(f"{_stamp()} hub reachable again: sending the all-clear", file=sys.stderr, flush=True)
+            if self.post(self.url, "glassbox hub reachable again",
+                         f"{self.machine} reaches the hub again (it was unreachable for about {mins} min).",
+                         "default"):
+                self.sent = False
+        if not self.sent:                     # a pending all-clear keeps the count for its duration
+            self.misses = 0
+
+
+def hub_alert(config_path, seconds):
+    """The loop's HubAlert from the config, or None when no alert URL is configured or it cannot be
+    read. A broken config only costs the alert: the loop itself must keep running."""
+    try:
+        cfg = load_config(config_path)
+        if not cfg.get("hub_alert_url_file"):
+            return None
+        url = Path(cfg["hub_alert_url_file"]).expanduser().read_text(encoding="utf-8").strip()
+        if not url.startswith("https://"):         # the URL is the secret: never over plain http
+            raise ValueError("not an https URL")
+        return HubAlert(url, str(cfg["machine"]), seconds, cfg.get("hub_alert_after", 2))
+    except Exception as e:
+        print(f"{_stamp()} hub alert off: {type(e).__name__}", file=sys.stderr, flush=True)
+        return None
 
 
 def windowless_log(home=None):
@@ -192,7 +276,8 @@ def main(argv=None):
             ap.error("--every must be at least 60 seconds")
         if args.rebaseline:
             ap.error("--rebaseline is a one-off; run it without --every")
-        push_every((["--config", str(Path(args.config).expanduser().resolve())] if args.config else []) + ["push", "--days", str(args.days)], args.every)
+        push_every((["--config", str(Path(args.config).expanduser().resolve())] if args.config else []) + ["push", "--days", str(args.days)],
+                   args.every, alert=hub_alert(args.config, args.every))
         return
     cfg = load_config(args.config)
     conn = state.connect(cfg["state"])

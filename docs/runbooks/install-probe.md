@@ -145,6 +145,13 @@ tail -n 3 ~/.glassbox/probe.log
 ```
 Expect `state = running`, `last exit code = (never exited)` (the loop does not exit; a failed push is logged and retried 900 s later) and a `pushed:` line in the log within a minute, then one every 15 minutes. The loop starts each push as a new process, so a `git pull` in the clone takes effect from the next push without a restart. Remove: `launchctl bootout gui/$(id -u)/glassbox.probe`.
 
+**Optional: alert when the hub is unreachable** (`--every` only; **ASK THE USER FIRST**, it sends to a third-party service). The hub's monitor runs on the hub's own VM, so it cannot report that VM being down; a resident probe on another machine can. The user puts the full topic URL of their ntfy-style notifier (the same one the monitor uses) into a private file, `chmod 600`, and the agent adds to `probe.toml`:
+```toml
+hub_alert_url_file = "~/.glassbox/alert.url"
+hub_alert_after = 2                         # pushes in a row that cannot reach the hub (2 x 900 s = 30 min)
+```
+After that many pushes in a row exit with code 75 ("hub unreachable" / "hub connection failed") the loop POSTs one alert, and one "reachable again" at the first push that reaches the hub (exit 0, or 4 when the hub refused the report). Any other exit (a crash) leaves the count as it is. The message names only the machine code and the duration. The URL must be `https://`. "Unreachable" is seen from this machine: enable it on an always-on machine with a steady Tailscale connection, and on an alert check this machine's Tailscale first. The loop reads this setting when it starts: `launchctl kickstart -k gui/$(id -u)/glassbox.probe` after changing it. A missing or unreadable file only turns the alert off (`hub alert off: ...` in the log). Enable it on one machine only, or each one alerts.
+
 ### Windows (Task Scheduler)
 
 **ASK THE USER FIRST**. In PowerShell, as the normal user (no admin needed):
@@ -162,7 +169,7 @@ Register-ScheduledTask -TaskName "glassbox-probe" -Action $act -Trigger $trg -Se
 Start-ScheduledTask -TaskName "glassbox-probe"; Start-Sleep 30
 Get-ScheduledTaskInfo -TaskName "glassbox-probe" | Select-Object LastRunTime, LastTaskResult
 ```
-Expect `LastTaskResult` 0. Under `pythonw.exe` there is no console: the probe appends its output to `%USERPROFILE%\.glassbox\probe.log` (rotated at 1 MB); check there, or run the push command by hand once with `python.exe` (step 3). An existing task that still uses `python.exe` flashes a console window on every run: re-register it with `pythonw.exe` from the same directory. The probe starts `git` with `CREATE_NO_WINDOW`, so those child processes open no window either. Remove: `Unregister-ScheduledTask -TaskName glassbox-probe -Confirm:$false`.
+Expect `LastTaskResult` 0 (75 = could not reach the hub, 4 = the hub refused the report). Under `pythonw.exe` there is no console: the probe appends its output to `%USERPROFILE%\.glassbox\probe.log` (rotated at 1 MB); check there, or run the push command by hand once with `python.exe` (step 3). An existing task that still uses `python.exe` flashes a console window on every run: re-register it with `pythonw.exe` from the same directory. The probe starts `git` with `CREATE_NO_WINDOW`, so those child processes open no window either. Remove: `Unregister-ScheduledTask -TaskName glassbox-probe -Confirm:$false`.
 
 ## 5. End check
 
