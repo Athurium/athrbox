@@ -7,7 +7,7 @@
 Claude Code、Codex 和 Antigravity 的用量、额度、代码活动和机器健康状况汇总在一个页面里：
 tailnet 内有完整的私有视图，另有一份脱敏的公开快照，任何人都能查看。
 
-[**公开快照在线查看 →**](https://status.bojiang.org)
+[**公开快照在线查看 →**](https://status.itms.work)
 
 [English](README.md) · 中文 · [日本語](README.ja.md)
 

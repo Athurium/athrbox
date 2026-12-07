@@ -7,7 +7,7 @@
 Claude Code、Codex、Antigravity の使用量、クォータ、コード活動、マシンの状態を 1 ページに集約します。
 tailnet 内ではすべてを見られるプライベートビュー、外部には無害化した公開スナップショットを提供します。
 
-[**公開スナップショットを見る →**](https://status.bojiang.org)
+[**公開スナップショットを見る →**](https://status.itms.work)
 
 [English](README.md) · [中文](README.zh.md) · 日本語
 

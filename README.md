@@ -7,7 +7,7 @@
 Claude Code, Codex and Antigravity usage, quotas, code activity and machine health in one page:
 a full private view inside your tailnet, and a sanitized public snapshot anyone can see.
 
-[**Live public snapshot →**](https://status.bojiang.org)
+[**Live public snapshot →**](https://status.itms.work)
 
 English · [中文](README.zh.md) · [日本語](README.ja.md)
 
