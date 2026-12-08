@@ -28,7 +28,7 @@ class PushEveryTest(unittest.TestCase):
     def test_each_cycle_runs_a_fresh_push_then_sleeps(self):
         sleep, slept = fake_sleep(2)
         run = mock.Mock(return_value=mock.Mock(returncode=0))
-        with self.assertRaises(Stop):
+        with self.assertRaises(Stop), mock.patch("sys.stderr"):
             cli.push_every(["push", "--days", "3"], 900, run=run, sleep=sleep)
         self.assertEqual(slept, [900, 900])
         self.assertEqual(run.call_count, 2)
