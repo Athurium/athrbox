@@ -43,6 +43,46 @@ class PushEveryTest(unittest.TestCase):
             cli.push_every(["push"], 900, run=run, sleep=sleep)
         self.assertEqual(slept, [900, 900, 900])
 
+    def test_the_log_carries_a_time_per_cycle_and_why_a_push_failed(self):
+        sleep, _ = fake_sleep(3)
+        run = mock.Mock(side_effect=[mock.Mock(returncode=0), FileNotFoundError(2, "No such file", "x"),
+                                     mock.Mock(returncode=4)])
+        with self.assertRaises(Stop), mock.patch("sys.stderr") as err, \
+                mock.patch.object(cli, "_stamp", return_value="2026-12-08T13:00:00+09:00"), \
+                mock.patch.object(cli.sys, "executable", "/nonexistent/python"):
+            cli.push_every(["push"], 900, run=run, sleep=sleep)
+        log = "".join(c.args[0] for c in err.write.call_args_list)
+        self.assertEqual(log.count("--- 2026-12-08T13:00:00+09:00\n"), 3)
+        self.assertIn("push could not start: FileNotFoundError (errno 2); missing now: python\n", log)
+        self.assertIn("2026-12-08T13:00:00+09:00 push exited 4\n", log)
+        self.assertNotIn("push exited 0", log)
+        self.assertNotIn("/nonexistent", log)
+
+    def test_the_cycle_time_is_written_before_the_push_starts(self):
+        sleep, _ = fake_sleep(1)
+        events = []
+        run = mock.Mock(side_effect=lambda *a, **k: events.append("run") or mock.Mock(returncode=0))
+        with self.assertRaises(Stop), mock.patch("sys.stderr") as err:
+            err.write.side_effect = lambda t: events.append("log") if t.startswith("---") else None
+            cli.push_every(["push"], 900, run=run, sleep=sleep)
+        self.assertEqual(events, ["log", "run"])
+
+    def test_an_unstartable_push_with_both_paths_present_says_nothing_is_missing(self):
+        sleep, _ = fake_sleep(1)
+        run = mock.Mock(side_effect=PermissionError(13, "denied"))
+        with self.assertRaises(Stop), mock.patch("sys.stderr") as err:
+            cli.push_every(["push"], 900, run=run, sleep=sleep)
+        self.assertIn("PermissionError (errno 13); missing now: nothing\n",
+                      "".join(c.args[0] for c in err.write.call_args_list))
+
+    def test_a_log_that_cannot_be_written_never_ends_the_loop(self):
+        sleep, slept = fake_sleep(2)
+        run = mock.Mock(side_effect=[OSError(5, "io"), mock.Mock(returncode=1)])
+        with self.assertRaises(Stop), mock.patch("sys.stderr") as err:
+            err.write.side_effect = OSError(28, "No space left on device")
+            cli.push_every(["push"], 900, run=run, sleep=sleep)
+        self.assertEqual((slept, run.call_count), ([900, 900], 2))
+
     def test_a_hung_push_is_stopped_after_one_interval_and_the_loop_goes_on(self):
         import subprocess
         sleep, slept = fake_sleep(2)

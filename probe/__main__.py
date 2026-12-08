@@ -148,22 +148,41 @@ def push_every(argv, seconds, run=subprocess.run, sleep=time.sleep, alert=None):
     root = Path(__file__).resolve().parents[1]
     while True:
         code = None
+        _log(f"--- {_stamp()}")                # the child's own lines carry no time
         try:
             code = run([sys.executable, "-m", "probe", *argv], cwd=root, check=False, timeout=seconds).returncode
         except subprocess.TimeoutExpired:
-            print(f"push took longer than {seconds} s: stopped", file=sys.stderr, flush=True)
+            _log(f"{_stamp()} push took longer than {seconds} s: stopped")
         except OSError as e:
-            print(f"push could not start: {type(e).__name__}", file=sys.stderr, flush=True)
+            _log(f"{_stamp()} push could not start: {_os_error(e, root)}")
+        if code not in (None, 0):
+            _log(f"{_stamp()} push exited {code}")
         if alert is not None and code in (0, EXIT_REFUSED, EXIT_UNREACHABLE):
             try:                              # only outcomes that say something about the hub; a crash says nothing
                 alert.outcome(code == EXIT_UNREACHABLE)
             except Exception as e:            # the alert must never end the loop
-                print(f"alert error: {type(e).__name__}", file=sys.stderr, flush=True)
+                _log(f"{_stamp()} alert error: {type(e).__name__}")
         sleep(seconds)
 
 
 def _stamp():
     return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def _log(line):
+    """One line to the loop's log. A log that cannot be written (disk full, volume gone, stderr closed)
+    must not end the loop: there is nowhere left to report that, so the line is dropped."""
+    try:
+        print(line, file=sys.stderr, flush=True)
+    except (OSError, ValueError):
+        pass
+
+
+def _os_error(e, root):
+    """Why a push could not start: the error, and which of the two paths the start needs is missing
+    now (a missing working tree and a missing interpreter both raise FileNotFoundError)."""
+    missing = [name for name, path in (("python", sys.executable), ("clone", root)) if not path or not os.path.exists(path)]
+    return f"{type(e).__name__} (errno {e.errno}); missing now: {', '.join(missing) or 'nothing'}"
 
 
 def post_alert(url, title, text, priority):
