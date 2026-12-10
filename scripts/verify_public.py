@@ -23,7 +23,10 @@ Checks every path given: the publish directory, its index.html, or the page JSON
   and catches a codename first written into web/ by the commit; a branch part that is a component of a private name, term, keyword or project is never exempt;
   a private commit title in a "redacted" snapshot may not hold a part exempt only by A9); telling branch parts (weak words) are exempt only inside a non-data <script> / <style>
   body that is byte-for-byte a web/ .js / .css file as hub.page.bundle() inlines it (public code,
-  comments and licence headers included). Any other body counts as markup (fail closed). Text is NFKC-normalised, format characters dropped and Cyrillic / Greek look-alikes
+  comments and licence headers included). Any other body counts as markup (fail closed). So is (A9b) a name derived
+  from the private page (not a term, keyword or privateProjects entry) that is as a whole a word of that web/ code, such
+  as a private project called like a code word: searched everywhere else, not inside those verbatim bodies (a word of
+  the index.html template only is still found in the markup, so it still stops publishing). Text is NFKC-normalised, format characters dropped and Cyrillic / Greek look-alikes
   folded. Long terms (5+ letters or digits, or non-Latin): substring of the letters-and-digits
   stream. Short terms, commit ids, branch parts: whole words, with _ / camelCase / digit / script
   changes as boundaries. `"match": {term: "substring"|"word"}` overrides. Entities, \\uXXXX,
@@ -468,8 +471,8 @@ def derive(private, private_projects, with_frags=False, codes=(), fragments=(), 
     frags = {f for f in frags if norm(f) not in vparts}                  # claude of claude/x: a page word (R08)
     # A9: a word of the page's own code (route of data-route) is not private either. Not when it is a component of a
     # private name, private project, term or keyword (guarded, exact parts only): "falcon" of falcon-ledger stays private
-    # even if web/ code has it, because freeing it would let a title show part of a private name. Such a branch then
-    # stops publishing until it is gone (fail closed, no leak). A substring is not a component: "format" inside a longer
+    # even if web/ code has it, because freeing it would let a title show part of a private name. Such a part stays a
+    # private name; inside verbatim web/ code only, the Gate does not search it (A9b, Gate.code_ok). A substring is not a component: "format" inside a longer
     # private word is freed, it says nothing about that word. The guard also takes the words() of each value
     # (RouteKestrel: route, kestrel). Parts of private commit ids and URL hosts are not guarded: the whole id or host
     # stays a strong private word (accepted, A9 review L2).
@@ -510,7 +513,7 @@ class Gate:
         # rest of an index.html too, except inside script/style bodies that equal a web/ file byte for byte (web_bodies():
         # the public repository's own code, e.g. a comment in art.js). A fragment that is a component of a stronger word (falcon of falcon-ledger) or a substring
         # of a substring-mode one stays strong and is searched everywhere. Terms, keywords, private projects, real names,
-        # private commit ids and URL hosts are always strong.
+        # private commit ids and URL hosts are always strong (derived names that are web/ code words: A9b below).
         strong = ({t.casefold() for t in terms.get("terms", [])} | {k.casefold() for k in config.get("keywords", [])}
                   | {p.casefold() for p in self.private_projects} | {n.casefold() for n in derived - whole_words})
         parts = {x for w in strong for x in re.split(r"[/\-_.\s]+", w) if x}
@@ -550,6 +553,23 @@ class Gate:
                 self.modes.setdefault(n.casefold(), "word")
         self.matchers = self._compile(self.names)
         self.weak = {i for i, n in enumerate(self.names, 1) if n in weak}
+        # A9b: a name derived from the private page (repo, project, branch part, ...) that is as a whole a word of the
+        # page's own code (a private project "quill" beside `const quill`) cannot be removed from that code, and that code is the public repository's, so
+        # inside verbatim web/ bodies it reveals nothing. It is searched like a weak word there (everything but verbatim
+        # web/ code) and stays a full private name everywhere else: data, markup, titles, CNAME, JSON. Before this, such
+        # a name stopped every publish while it was in the page. Not for a word the owner listed as a whole (terms,
+        # keywords, privateProjects) nor for private commit ids and URL hosts (always strong, R08 L1): those stay strong
+        # in code too. A part of a listed word is eligible ("falcon" of falcon-ledger; R08 review M1 had kept it strong
+        # in code): inside verbatim public code it says nothing about the listed word, and it stays a private name in
+        # the data and titles. The code words come from this Gate's page_code (check_web_terms.py: HEAD's, so a word
+        # first written into web/ by a commit is still reported there), without derive()'s guard: a guarded part ("quill"
+        # of a private "x-quill") is the case this is for.
+        listed = {norm(w) for w in [*words, *self.keywords, *self.private_projects] if norm(w)}
+        ids_hosts = set(whole_words) - set(frag_words)
+        pcode = frozenset() if page_code is False else (page_code_words() if page_code is True else frozenset(page_code))
+        self.code_ok = {i for i, n in enumerate(self.names, 1)
+                        if n in runtime and n not in ids_hosts and norm(n) in pcode and norm(n) not in listed}
+        self.in_code_ok = self.weak | self.code_ok      # ordinals not searched inside verbatim web/ code
         self.web_bodies = web_bodies()
         # A name both public and private is a contradiction the exporter must not have resolved
         # towards public (review H1): allowlists or visibility flags disagree.
@@ -572,10 +592,10 @@ class Gate:
 
     def name_hits(self, text, weak=True):
         """Ordinals of the private words found (never the words themselves). weak=False: strong words only
-        (the code part of an index.html); weak=True: every word (page data, CNAME, titles)."""
+        (the code part of an index.html: neither weak words nor A9b code words); weak=True: every word (page data, CNAME, titles)."""
         flat, ws, hits = norm(text), None, set()
         for i, mode, pat in self.matchers:
-            if not weak and i in self.weak:
+            if not weak and i in self.in_code_ok:
                 continue
             if mode == "sub":
                 if pat in flat:
@@ -926,10 +946,10 @@ class Gate:
             rest = self._without_web_code(text)
             if rest is None:                       # unparsable: every word everywhere (fail closed)
                 rest = text
-            if self.weak:                          # weak words (branch fragments): everything but verbatim web/ code
+            if self.in_code_ok:                    # weak words and A9b code words: everything but verbatim web/ code
                 seen = set()
                 for how, t in [("raw", rest)] + [(f"decoded x{i}", t) for i, t in enumerate(decodings(rest), 1)]:
-                    for h in sorted((self.name_hits(t) & self.weak) - seen):
+                    for h in sorted((self.name_hits(t) & self.in_code_ok) - seen):
                         seen.add(h)
                         bad.append(f"{p.name}: private name #{h} ({how}, outside web/ code)")
             if page is None:

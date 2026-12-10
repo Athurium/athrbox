@@ -11,8 +11,9 @@ inlined the way hub.page.bundle() does it (`<style>\n...</style>`, `<script>\n..
 bundler's own tag patterns, without importing hub), so a word formed by a tag name and a file's first or last word,
 or across two inlined files, is found too. Rules mirrored from verify_public.py (Gate._check_one):
 - strong words over the whole document, raw and every vp.decodings() layer (check_text(..., weak=not is_html));
-- weak words (private branch parts) only outside verbatim web code (Gate._without_web_code, then `name_hits(t) &
-  self.weak`, the "outside web/ code" pass).
+- weak words (private branch parts) and A9b code words (derived private names that are words of the web/ code) only
+  outside verbatim web code (Gate._without_web_code, then `name_hits(t) & self.in_code_ok`, the "outside web/ code"
+  pass). Here the code words are those of web/ at HEAD, like the branch parts below.
 Branch parts that are words of the web/ code (A9): the gate and the exporter exempt the words of the web/ they ship;
 here only the words of web/ as committed at HEAD are exempt (`git show HEAD:web/<file>` in --head-repo, default this
 repository; same files, data-run filter and words as vp.page_code_words()). So an existing word such as "route" does
@@ -249,11 +250,11 @@ def _main(argv):
     vp.WEB_DIR = web
     try:
         gate = vp.Gate(terms, private, config, page_code=head_words)  # only HEAD's words: a new word cannot free itself
-        shipped = set(vp.Gate(terms, private, config).names)          # the publish gate's view of this web/
+        pub = vp.Gate(terms, private, config)                          # the publish gate's view of this web/
     finally:
         vp.WEB_DIR = orig
     rest = gate._without_web_code(doc)
-    found = hits(gate, doc, False) | (hits(gate, doc if rest is None else rest, True) & gate.weak)
+    found = hits(gate, doc, False) | (hits(gate, doc if rest is None else rest, True) & gate.in_code_ok)
     for i in sorted(found):
         placed, one = False, only(gate, i)
         for name, text in files:
@@ -265,9 +266,11 @@ def _main(argv):
         if not placed:
             print(f"web/index.html:? term #{i}")
     total = len(found)
-    refused = sum(gate.names[i - 1] in shipped for i in found)
+    rp = pub._without_web_code(doc)                     # what the publish gate itself would hit, by name (ordinals differ)
+    would = {pub.names[i - 1] for i in hits(pub, doc, False) | (hits(pub, doc if rp is None else rp, True) & pub.in_code_ok)}
+    refused = sum(gate.names[i - 1] in would for i in found)
     parts = ([f"{refused} the publish gate would refuse"] if refused else []) + (
-        [f"{total - refused} a private branch part this web/ adds (not in web/ at HEAD)"] if total - refused else [])
+        [f"{total - refused} a private word this web/ adds (not in web/ at HEAD)"] if total - refused else [])
     print(f"check_web_terms: {len(files)} file(s), " + (f"{total} hit(s): " + "; ".join(parts) if total else "clean"))
     return 1 if total else 0
 

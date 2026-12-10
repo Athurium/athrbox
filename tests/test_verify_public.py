@@ -220,11 +220,78 @@ class GateCliTest(unittest.TestCase):
                 vp.web_bodies(web)
 
     def test_fragment_inside_a_stronger_word_is_never_weak(self):
-        """R08 review M1: "falcon" from feat/falcon-x is a component of the private term falcon-ledger, so it stays strong
-        and counts inside web/ code too; an unrelated fragment is weak."""
-        g = self._gate_with_branch("feat/falcon-x-motion")
-        self.assertTrue(g.name_hits("a falcon flies", weak=False))
-        self.assertEqual(g.name_hits("prefers-reduced-motion", weak=False), set())
+        """R08 review M1: "falcon" from feat/falcon-x is a component of the private term falcon-ledger, so it is never a
+        weak word and counts inside web/ code unless that code has it as a word (A9b, then only in verbatim web/ bodies);
+        the listed term itself always counts in code; an unrelated fragment is weak."""
+        with tempfile.TemporaryDirectory() as w:
+            (Path(w) / "art.js").write_text("// a falcon flies\n", encoding="utf-8")
+            (Path(w) / "index.html").write_text('<script src="art.js"></script>', encoding="utf-8")
+            g = self._gate_with_branch("feat/falcon-x-motion", web=w)
+        falcon = g.names.index("falcon") + 1
+        self.assertNotIn(falcon, g.weak)
+        self.assertIn(falcon, g.code_ok)
+        self.assertTrue(g.name_hits("a falcon-ledger flies", weak=False))
+        self.assertIn(falcon, g.name_hits("a falcon flies"))              # data, markup, titles: still a private name
+        with tempfile.TemporaryDirectory() as w:                          # web/ without the word: counts in code
+            (Path(w) / "art.js").write_text("const motion = 'prefers-reduced-motion';\n", encoding="utf-8")
+            (Path(w) / "index.html").write_text('<script src="art.js"></script>', encoding="utf-8")
+            g0 = self._gate_with_branch("feat/falcon-x-motion", web=w)
+        self.assertTrue(g0.name_hits("a falcon flies", weak=False))
+        self.assertEqual(g0.name_hits("prefers-reduced-motion", weak=False), set())
+
+    def test_derived_name_that_is_a_code_word_is_exempt_only_in_verbatim_web_code(self):
+        """A9b: a private project derived from the page ("quill") that is a whole word of the shipped web/ code would
+        stop every publish, because the exporter cannot remove it from that public code. It is not searched inside
+        verbatim web/ bodies and stays a private name everywhere else (markup, other scripts, data, decoded layers).
+        Not when the owner listed the word itself (term), nor for a private commit's URL host, nor without that code word."""
+        art = "const quill = 1;\n"
+        def project(name, url=None):
+            def edit(priv):
+                priv["today"]["byProject"].append({"project": name, "public": False, "requests": 3, "costUsd": 0.1})
+                if url:
+                    priv["activity"].append({"t": "2026-11-17T09:50:00+09:00", "source": "local", "repo": "orchid-batch",
+                                             "public": False, "title": "fix: z", "branch": "main", "hash": "abc1234",
+                                             "url": url, "machine": "A"})
+            return edit
+        with tempfile.TemporaryDirectory() as w:
+            (Path(w) / "art.js").write_text(art, encoding="utf-8")
+            (Path(w) / "index.html").write_text('<script src="art.js"></script>', encoding="utf-8")
+            g = self._gate_with_branch("main", web=w, priv_edit=project("quill"))
+            quill = g.names.index("quill") + 1
+            self.assertIn(quill, g.code_ok)
+            self.assertNotIn(quill, g.weak)
+            inline = lambda x: x.replace("</body>", f"<script>\n{art}</script></body>", 1)
+            self.assertEqual(self._page_problems(g, inline), [])
+            rows = {
+                "text node": lambda x: inline(x).replace("<main>", "<main><p>quill</p>", 1),
+                "attribute": lambda x: inline(x).replace("<main>", '<main><p title="quill">a</p>', 1),
+                "entity in markup": lambda x: inline(x).replace("<main>", "<main><p>q&#117;ill</p>", 1),
+                "other script": lambda x: x.replace("</body>", '<script>const b="quill"</script></body>', 1),
+                "web file changed": lambda x: x.replace("</body>", f"<script>\n{art}const z = 1;\n</script></body>", 1),
+                "data: public title": lambda x: inline(x).replace("handle empty mapping rule", "handle empty quill rule", 1),
+                "data: escaped": lambda x: inline(x).replace("handle empty mapping rule", "handle empty q\\u0075ill rule", 1),
+            }
+            for name, edit in rows.items():
+                with self.subTest(name):
+                    self.assertTrue(self._page_problems(g, edit), name)
+            # listed by the owner as a term: counts in code too
+            gt = self._gate_with_branch("main", ["quill"], web=w, priv_edit=project("quill"))
+            self.assertFalse(gt.code_ok)
+            self.assertTrue(self._page_problems(gt, inline))
+            # a private commit's URL host stays strong (R08 L1)
+            gh = self._gate_with_branch("main", web=w, priv_edit=project("zebrafin", url="http://quill/o/r/commit/abc1234"))
+            self.assertNotIn(gh.names.index("quill") + 1, gh.code_ok)
+            self.assertTrue(gh.name_hits(art, weak=False))
+            # page_code=False: no code word frees anything
+            orig = vp.WEB_DIR
+            vp.WEB_DIR = Path(w)
+            try:
+                terms = json.loads((RT / "context" / "terms.json").read_text(encoding="utf-8"))
+                priv = json.loads((RT / "context" / "private.json").read_text(encoding="utf-8"))
+                project("quill")(priv)
+                self.assertFalse(vp.Gate(terms, priv, vp.load_toml(RT / "context" / "public.toml"), page_code=False).code_ok)
+            finally:
+                vp.WEB_DIR = orig
 
     def test_commit_ids_in_branch_names_stay_strong(self):
         """R08 security review L1: a branch part that is also a private commit id (fix/deadbee1-x) is never weak."""

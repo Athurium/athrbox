@@ -97,11 +97,11 @@ class CheckWebTermsTest(unittest.TestCase):
         self.assertRegex(out, r"web/index\.html:1 term #\d+")
         self.assertNotIn("marmotte", out)
 
-    def git_repo(self, extra=None, commit=True):
+    def git_repo(self, extra=None, commit=True, js="const a = 1;\n"):
         """A git repository whose HEAD holds this test's web/ files (index.html with `extra`), or no commit at all."""
         repo = self.d / "repo"
         (repo / "web").mkdir(parents=True)
-        self.write(extra=extra or "")
+        self.write(js=js, extra=extra or "")
         for f in self.web.iterdir():
             shutil.copy(f, repo / "web" / f.name)
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
@@ -125,7 +125,7 @@ class CheckWebTermsTest(unittest.TestCase):
         self.write(extra="<p>marmotte</p>")
         rc, out = self.run_cli(head=repo)
         self.assertEqual(rc, 1, out)
-        self.assertIn("1 hit(s): 1 a private branch part this web/ adds (not in web/ at HEAD)", out)
+        self.assertIn("1 hit(s): 1 a private word this web/ adds (not in web/ at HEAD)", out)
         self.assertNotIn("marmotte", out)
         shutil.rmtree(repo)
         repo = self.git_repo(extra="<p>marmotte</p>", commit=False)  # (c) a fresh repository, no HEAD
@@ -135,6 +135,28 @@ class CheckWebTermsTest(unittest.TestCase):
                 rc, out = self.run_cli(head=head)
                 self.assertEqual(rc, 1, out)
                 self.assertIn("no web/ at HEAD", out)
+
+    def test_derived_code_word_exempt_in_code_only_as_committed_at_head(self):
+        """A9b: a private project ("quill") that is a word of the web/ code at HEAD does not block a web/ commit; the same
+        word first added to the code by the checked web/ is reported; in markup it is always reported."""
+        priv = json.loads(self.page.read_text(encoding="utf-8"))
+        priv["today"]["byProject"].append({"project": "quill", "public": False, "requests": 3, "costUsd": 0.1})
+        self.page.write_text(json.dumps(priv), encoding="utf-8")
+        repo = self.git_repo(js="const quill = 1;\n")              # HEAD has the word in a.js
+        self.write(js="const quill = 1;\n")
+        rc, out = self.run_cli(head=repo)
+        self.assertEqual(rc, 0, out)
+        self.assertIn("clean", out)
+        self.write(js="const quill = 1;\n", extra="<p>quill</p>")  # markup: reported even with the word at HEAD
+        rc, out = self.run_cli(head=repo)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("1 hit(s): 1 the publish gate would refuse", out)
+        self.assertNotIn("quill", out)
+        self.write(js="const quill = 1;\n")                         # no HEAD: a word added to the code is reported
+        rc, out = self.run_cli(head=self.d)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("1 hit(s): 1 a private word this web/ adds (not in web/ at HEAD)", out)
+        self.assertNotIn("quill", out)
 
     def test_head_reader_gives_the_same_words_as_the_files(self):
         """The HEAD source goes through the same files, filter and words as the working tree; a symbolic link committed
