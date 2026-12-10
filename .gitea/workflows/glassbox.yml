@@ -15,6 +15,7 @@ on:
       - "probe/**"
       - "web/**"
       - "schema/**"
+      - "scripts/verify_public.py"          # the publish gate ships in the image (deploy/Dockerfile)
       - ".gitea/workflows/glassbox.yml"
   workflow_dispatch:
     inputs:

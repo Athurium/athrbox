@@ -10,7 +10,7 @@ Three containers, no published host port:
 
 ## How a deploy works
 
-Push to `main` (changes under `deploy/`, `hub/`, `probe/`, `web/`, `schema/` or the workflow file) runs `.gitea/workflows/glassbox.yml` on the runner in the deploy VM, which uses the VM's own Docker daemon:
+Push to `main` (changes under `deploy/`, `hub/`, `probe/`, `web/`, `schema/`, `scripts/verify_public.py` (the publish gate, copied into the image) or the workflow file) runs `.gitea/workflows/glassbox.yml` on the runner in the deploy VM, which uses the VM's own Docker daemon:
 
 1. check the repository variables, pick the tag (the commit SHA);
 2. **preflight**: `/opt/glassbox` must contain every required file, readable by uid 10001; otherwise the workflow stops with a message and deploys nothing (this is what prevents a crash loop on the first push);
