@@ -282,6 +282,23 @@ class GateCliTest(unittest.TestCase):
             gh = self._gate_with_branch("main", web=w, priv_edit=project("zebrafin", url="http://quill/o/r/commit/abc1234"))
             self.assertNotIn(gh.names.index("quill") + 1, gh.code_ok)
             self.assertTrue(gh.name_hits(art, weak=False))
+            # keywords and privateProjects listing the word: counts in code too
+            terms = json.loads((RT / "context" / "terms.json").read_text(encoding="utf-8"))
+            priv = json.loads((RT / "context" / "private.json").read_text(encoding="utf-8"))
+            project("quill")(priv)
+            orig = vp.WEB_DIR
+            vp.WEB_DIR = Path(w)
+            try:
+                for key in ("keywords", "privateProjects"):
+                    with self.subTest(key):
+                        cfg = vp.load_toml(RT / "context" / "public.toml")
+                        cfg[key] = list(cfg.get(key, [])) + ["quill"]
+                        gl = vp.Gate(terms, priv, cfg)
+                        self.assertFalse(gl.code_ok)
+                        q = gl.names.index("quill") + 1
+                        self.assertTrue(any(f"#{q} " in p for p in self._page_problems(gl, inline)))
+            finally:
+                vp.WEB_DIR = orig
             # page_code=False: no code word frees anything
             orig = vp.WEB_DIR
             vp.WEB_DIR = Path(w)
@@ -292,6 +309,41 @@ class GateCliTest(unittest.TestCase):
                 self.assertFalse(vp.Gate(terms, priv, vp.load_toml(RT / "context" / "public.toml"), page_code=False).code_ok)
             finally:
                 vp.WEB_DIR = orig
+
+    def test_code_word_exemption_covers_style_bodies_and_short_words_but_not_template_markup(self):
+        """A9b: a short derived name (word mode, "zed") in a verbatim web/ .css body is exempt there; a derived name that is
+        a word of the index.html template only ("data-wisp") is a page-code word, but the markup is still searched, so
+        that snapshot is refused (fail closed, documented)."""
+        css = ".zed{color:red}\n"
+        def projects(*names):
+            def edit(priv):
+                for n in names:
+                    priv["today"]["byProject"].append({"project": n, "public": False, "requests": 3, "costUsd": 0.1})
+            return edit
+        with tempfile.TemporaryDirectory() as w:
+            (Path(w) / "styles.css").write_text(css, encoding="utf-8")
+            (Path(w) / "index.html").write_text('<link rel="stylesheet" href="styles.css"><main data-wisp="1"></main>',
+                                                encoding="utf-8")
+            g = self._gate_with_branch("main", web=w, priv_edit=projects("zed", "wisp"))
+            zed, wisp = g.names.index("zed") + 1, g.names.index("wisp") + 1
+            self.assertIn(zed, g.code_ok)
+            self.assertIn(wisp, g.code_ok)
+            style = lambda x: x.replace("</head>", f"<style>\n{css}</style></head>", 1)
+            self.assertEqual(self._page_problems(g, style), [])
+            hit = lambda problems, i: any(f"#{i} " in p for p in problems)
+            self.assertTrue(hit(self._page_problems(g, lambda x: style(x).replace("<main>", "<main><p>zed</p>", 1)), zed))
+            self.assertTrue(hit(self._page_problems(g, lambda x: x.replace("<main>", '<main data-wisp="1">', 1)), wisp))
+            # control: without the exemption the same verbatim style body is refused for that name
+            terms = json.loads((RT / "context" / "terms.json").read_text(encoding="utf-8"))
+            priv = json.loads((RT / "context" / "private.json").read_text(encoding="utf-8"))
+            projects("zed", "wisp")(priv)
+            orig = vp.WEB_DIR
+            vp.WEB_DIR = Path(w)
+            try:
+                g0 = vp.Gate(terms, priv, vp.load_toml(RT / "context" / "public.toml"), page_code=False)
+            finally:
+                vp.WEB_DIR = orig
+            self.assertTrue(hit(self._page_problems(g0, style), g0.names.index("zed") + 1))
 
     def test_commit_ids_in_branch_names_stay_strong(self):
         """R08 security review L1: a branch part that is also a private commit id (fix/deadbee1-x) is never weak."""

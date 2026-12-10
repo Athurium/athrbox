@@ -147,6 +147,8 @@ class CheckWebTermsTest(unittest.TestCase):
         rc, out = self.run_cli(head=repo)
         self.assertEqual(rc, 0, out)
         self.assertIn("clean", out)
+        self.assertIn("1 private name(s) not searched inside web/ code", out)   # A9b review L3: a count only
+        self.assertNotIn("quill", out)
         self.write(js="const quill = 1;\n", extra="<p>quill</p>")  # markup: reported even with the word at HEAD
         rc, out = self.run_cli(head=repo)
         self.assertEqual(rc, 1, out)

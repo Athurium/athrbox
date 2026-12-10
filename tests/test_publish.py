@@ -1,9 +1,12 @@
 """Publisher (S15) against a fake hub and a fake GitHub Git Data API. Fabricated data only."""
 import base64
+import contextlib
+import io
 import json
 import shutil
 import tempfile
 import threading
+import types
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -155,6 +158,33 @@ class PublishTest(unittest.TestCase):
         self.assertIn("gate", str(cm.exception))
         self.assertNotIn(leaked, str(cm.exception))
         self.assertEqual(self.gh.writes, [])
+
+    def test_code_word_count_is_logged_once_per_change_and_never_a_name(self):
+        """A9b review L3: the publisher logs how many private names are exempt inside web/ code (count only), when there
+        are any at start and again only when the count changes."""
+        vp = publish._gate_module()
+        counts = iter([0, 2, 2, 0])
+        class G(vp.Gate):
+            def __init__(self, *a, **k):
+                super().__init__(*a, **k)
+                self.code_ok = set(range(1, next(counts) + 1))
+        fake = types.SimpleNamespace(Gate=G)
+        publish._CODE_WORDS_SEEN[0] = None
+        self.addCleanup(publish._CODE_WORDS_SEEN.__setitem__, 0, None)
+        lines = []
+        with mock.patch.object(publish, "_gate_module", lambda: fake):
+            for _ in range(4):
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    self.run_once()
+                lines.append(out.getvalue())
+        self.assertEqual(lines[0], "")                                   # none at start: silent
+        self.assertIn("publish gate: 2 private name(s) not searched inside web/ code", lines[1])
+        self.assertEqual(lines[2], "")                                   # unchanged: silent
+        self.assertIn("publish gate: 0 private name(s)", lines[3])
+        terms = json.loads((RT / "terms.json").read_text(encoding="utf-8"))
+        for t in terms["terms"]:
+            self.assertNotIn(t.casefold(), "".join(lines).casefold())
 
     def test_settings_file_is_read(self):
         d = Path(self.tmp.name)

@@ -34,6 +34,7 @@ The private page is cached at .local/gate/page.private.json (git-ignored, mode 0
 word list is checked (one notice line). --try-refresh: refresh with that deadline, and on any failure say so in
 one line and use the cache (the pre-commit hook). The cache's age is printed, with a warning above 7 days.
 Output: `web/<file>:<line> term #<ordinal>` per hit (the gate's ordinals); never a word or the matched text.
+When derived private names are exempt as words of web/ at HEAD (A9b), one line gives their count only.
 Exit status: 0 clean, 1 hits, 2 setup error (one line, no traceback).
 """
 import argparse
@@ -271,6 +272,9 @@ def _main(argv):
     refused = sum(gate.names[i - 1] in would for i in found)
     parts = ([f"{refused} the publish gate would refuse"] if refused else []) + (
         [f"{total - refused} a private word this web/ adds (not in web/ at HEAD)"] if total - refused else [])
+    if gate.code_ok:                                          # A9b review L3: a count, never a name
+        print(f"check_web_terms: {len(gate.code_ok)} private name(s) not searched inside web/ code, being words of web/ "
+              "at HEAD (A9b)")
     print(f"check_web_terms: {len(files)} file(s), " + (f"{total} hit(s): " + "; ".join(parts) if total else "clean"))
     return 1 if total else 0
 

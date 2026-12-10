@@ -53,6 +53,7 @@ Checks every path given: the publish directory, its index.html, or the page JSON
         [--terms .local/redact_terms.local.json] [--config .local/public.local.toml]
     (--no-private / --no-config only for fabricated examples; a missing config is an error)
 
+A note line gives the count (only) of private names exempt inside web/ code as words of it (A9b).
 Exit status: 0 clean, 1 rejected (reasons listed; private values only as ordinals), 2 setup error
 or any unexpected failure (one line, no traceback).
 This file shares no code with hub/export.py on purpose: one bug must not pass both.
@@ -1089,6 +1090,8 @@ def _main(argv=None):
         for b in gate.check_file(f):
             total += 1
             print(b)
+    if gate.code_ok:                                          # A9b review L3: a count, never a name
+        print(f"note: {len(gate.code_ok)} private name(s) not searched inside web/ code, being words of it (A9b)")
     print(f"\nchecked {len(a.files)} file(s): {'REJECTED, ' + str(total) + ' problem(s)' if total else 'clean'}")
     return 1 if total else 0
 

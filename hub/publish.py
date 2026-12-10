@@ -118,6 +118,17 @@ def _read(path, what):
         raise PublishError(f"cannot read {what} ({e.__class__.__name__})") from None
 
 
+_CODE_WORDS_SEEN = [None]          # last A9b count logged by this process
+
+
+def _note_code_words(n):
+    """A9b review L3: names exempt inside verbatim web/ code are no longer an alarm of their own, so say how many there
+    are (a count, never a name or an ordinal), once at start when there are any and again whenever the count changes."""
+    if n != _CODE_WORDS_SEEN[0] and (n or _CODE_WORDS_SEEN[0] is not None):
+        print(f"publish gate: {n} private name(s) not searched inside web/ code, being words of it (A9b)", flush=True)
+    _CODE_WORDS_SEEN[0] = n
+
+
 def build(private, publish_dir, cname):
     """Export + gate. Returns {name: bytes} for exactly the files that passed the gate. The terms and
     config are read once; export and gate both work from those same bytes."""
@@ -144,6 +155,7 @@ def build(private, publish_dir, cname):
             problems = gate.check_file(site)
         except Exception as e:                        # noqa: BLE001  setup errors: fail closed
             raise PublishError(f"gate setup failed ({e.__class__.__name__})") from None
+        _note_code_words(len(gate.code_ok))
     if problems:
         # The gate's own messages hide private values (ordinals only), so they are safe to log.
         for p in problems[:20]:
