@@ -1,4 +1,4 @@
-"""Quota samples for athrBOX.probe/1 `quota` (CONTRACT §1, §1.1 "额度").
+"""Quota samples for athrBOX.probe/1 `quota` (CONTRACT §1, §1.1 "Quota").
 
 Claude: the statusline tap (scripts/statusline-tap.sh) appends the statusline's
 `rate_limits` to a JSONL file. Codex: token_count events in its transcripts carry
@@ -252,7 +252,7 @@ def collect(cfg, days=8, now=None):
 
 def collect_with_plans(cfg, days=8, now=None):
     """(quota samples, plans). plans: one {"account", "agent", "plan", "seenAt"} per agent whose plan is
-    known here (CONTRACT §1.1 "套餐"); Antigravity's comes from its statusline tap. seenAt: when the
+    known here (CONTRACT §1.1 "Plans"); Antigravity's comes from its statusline tap. seenAt: when the
     plan was observed (Codex: its transcript line; Claude: the profile fetch, else now), so that between
     machines the newest observation wins, not the last report."""
     since = (now or time.time()) - days * 86400

@@ -9,8 +9,6 @@ a full private view that is internet-reachable behind Pangolin SSO, and a saniti
 
 [**Live public snapshot →**](https://status.itms.work)
 
-English · [中文](README.zh.md) · [日本語](README.ja.md)
-
 ![Overview](docs/screenshots/overview.png)
 
 </div>

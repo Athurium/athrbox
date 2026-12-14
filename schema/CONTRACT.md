@@ -1,125 +1,125 @@
-# AthuriumBox 数据契约 v1
+# AthuriumBox Data Contract v1
 
-两份契约：
+Two contracts:
 
-1. **探针上报**（`athrBOX.probe/1`）：各台电脑 → 部署机 `/ingest`。
-2. **页面数据**（`athrBOX.page/1`）：部署机 → 网页。私有在线版和公开快照**结构相同**；公开版由导出器按白名单**重新构建**，私有值替换成模糊占位。
+1. **Probe reports** (`athrBOX.probe/1`): each computer → the deploy machine's `/ingest`.
+2. **Page data** (`athrBOX.page/1`): the deploy machine → the web page. The private online view and the public snapshot are **structurally identical**; the public version is **rebuilt** by the exporter from an allowlist, with private values replaced by blurred placeholders.
 
-示例见 `schema/examples/`，全部是虚构数据，由 `generate.py` 生成并自检。
+Examples are in `schema/examples/`, all fictitious data, generated and self-checked by `generate.py`.
 
-**冻结范围**：c-v6 已经用到的部分（§2 中没有标注的字段）现在冻结。标注 *provisional* 的块（机器、服务、运行时、定时任务、按项目），在 S09 面板定稿之前还可以改。
+**Frozen scope**: the parts already used by c-v6 (the fields in §2 that are not marked) are now frozen. Blocks marked *provisional* (machines, services, runtimes, jobs, per-project) may still change until the S09 panel is finalized.
 
-## 0. 通用约定
+## 0. General conventions
 
-- **时间**：ISO 8601，带时区偏移。探针上报一律用 UTC。**切日、切小时只由 hub 按自己配置的时区完成**，探针不切。hub 的时区必须是整点偏移（例如 +09:00），因为用量按 UTC 整点分桶。
-- **金额**：美元浮点，字段名以 `Usd` 结尾，是 API 等价估算。
-  - **只有**探针的 row 和 page 的 `byModel[]` 允许 `costUsd: null`（该模型完全没有定价）。
-  - 其余所有汇总金额只累加已定价的部分，永远不是 `null`；同时附带 `unpricedRequests`，记录有多少请求没算进去。
-  - 计价使用的价格表版本写进 `pricingVersion`（例如 `"2026-11-17"`）。价格表更新后，hub 可以要求探针重新上报。
-- **Token**：`{input, output, cacheRead, cacheWrite, reasoning}`，全部是整数。
-  - `input` 不含缓存部分：Codex 的 `input_tokens` 要先减去 `cached_input_tokens`。Antigravity 记录的 input 本来就不含缓存读取。OpenCode 的 `tokens.cache.read` / `tokens.cache.write` 记为 `cacheRead` / `cacheWrite`（它不区分 5 分钟和 1 小时）。
-  - `reasoning` 是 `output` 的一部分，不额外计入总量。
-  - 总量 = input + output + cacheRead + cacheWrite。
-- **Agent**：`"claude-code"` | `"codex"` | `"antigravity"`（Antigravity CLI，Google 的 Gemini 编码 agent）| `"opencode"`（OpenCode CLI）。旧 hub 不认识的 agent 会让整份报告被拒，所以先部署 hub，再更新探针。
-- **模型**：去掉日期后缀的基础 ID。fast 模式记为 `<model>:fast`。探针要把云厂商的 ARN 或推理配置名还原成基础模型名，还原不了就记为 `"other"`。
+- **Time**: ISO 8601 with a timezone offset. Probe reports always use UTC. **Day and hour boundaries are cut only by the hub, using its own configured timezone**; probes do not cut them. The hub's timezone must be a whole-hour offset (e.g. +09:00), because usage is bucketed by UTC whole hours.
+- **Money**: US-dollar floats, field names end in `Usd`, and they are API-equivalent estimates.
+  - **Only** a probe's row and the page's `byModel[]` may have `costUsd: null` (that model has no pricing at all).
+  - Every other aggregate amount adds up only the priced part and is never `null`; it also carries `unpricedRequests`, recording how many requests were left out.
+  - The version of the price table used for pricing is written into `pricingVersion` (e.g. `"2026-11-17"`). After the price table is updated, the hub may ask probes to report again.
+- **Tokens**: `{input, output, cacheRead, cacheWrite, reasoning}`, all integers.
+  - `input` excludes the cache part: Codex's `input_tokens` must first have `cached_input_tokens` subtracted. Antigravity's recorded input already excludes cache reads. OpenCode's `tokens.cache.read` / `tokens.cache.write` are recorded as `cacheRead` / `cacheWrite` (it does not distinguish 5-minute from 1-hour).
+  - `reasoning` is part of `output` and is not counted into the total separately.
+  - Total = input + output + cacheRead + cacheWrite.
+- **Agent**: `"claude-code"` | `"codex"` | `"antigravity"` (the Antigravity CLI, Google's Gemini coding agent) | `"opencode"` (the OpenCode CLI). An agent an old hub does not recognize causes the whole report to be rejected, so deploy the hub first, then update the probes.
+- **Model**: the base ID with the date suffix removed. Fast mode is recorded as `<model>:fast`. Probes must map a cloud provider's ARN or inference-profile name back to the base model name; if they cannot, it is recorded as `"other"`.
 
-### 0.1 可隐藏文本 `Text`
+### 0.1 Hidable text `Text`
 
-所有可能涉及隐私的名称都用 `Text` 类型：项目名、仓库名、机器名、服务名、设备名、任务名、账号。
+Every name that may involve privacy uses the `Text` type: project names, repo names, machine names, service names, device names, job names, accounts.
 
 ```jsonc
-"repo": "sdtm-pedia"                           // 明文：私有版；或公开版里经白名单允许的值
-"repo": {"masked": true}                       // 模糊占位：前端按固定宽度（8 个占位字符）渲染并加模糊
-"project": {"masked": true, "group": "private"} // 合并行：前端显示固定文字「私有项目」
+"repo": "sdtm-pedia"                           // plaintext: the private view; or a value the allowlist permits in the public view
+"repo": {"masked": true}                       // blurred placeholder: the front end renders a fixed width (8 placeholder characters) and adds a blur
+"project": {"masked": true, "group": "private"} // merged row: the front end shows the fixed text "Private project"
 ```
 
-- 不带长度信息，避免通过长度猜出原文。
-- 私有版里不会出现 `masked`。
+- It carries no length information, to avoid guessing the original from its length.
+- `masked` never appears in the private view.
 
-## 1. 探针上报 `athrBOX.probe/1`
+## 1. Probe report `athrBOX.probe/1`
 
-`POST /ingest`，请求头带 `Authorization: Bearer <机器 token>`，请求体为 JSON。
+`POST /ingest`, with the header `Authorization: Bearer <machine token>`; the body is JSON.
 
 ```jsonc
 {
   "schema": "athrBOX.probe/1",
-  "machine": "A",                    // 必须与 token 绑定的机器一致，否则返回 400
+  "machine": "A",                    // must match the machine bound to the token, otherwise 400 is returned
   "probeVersion": "0.1.0", "pricingVersion": "2026-11-17",
-  "sentAt": "…Z", "tz": "Asia/Tokyo", // tz 只作展示
+  "sentAt": "…Z", "tz": "Asia/Tokyo", // tz is for display only
 
   "usage": {
-    "range": {"from": "2026-11-15T00:00:00Z", "to": "2026-11-17T02:00:00Z"},  // 半开区间 [from, to)，UTC 整点
+    "range": {"from": "2026-11-15T00:00:00Z", "to": "2026-11-17T02:00:00Z"},  // half-open interval [from, to), UTC whole hours
     "rows": [{
       "hourStart": "2026-11-17T01:00:00Z",
       "agent": "claude-code", "model": "claude-opus-5-5", "project": "p_…",
       "requests": 42, "unpricedRequests": 0,
       "tokens": {…}, "costUsd": 1.23
     }],
-    "sessions": [{                    // 按会话 ID 在本机去重后计数；会话 ID 本身不上报
-      "hourStart": "…Z",              // 会话第一条请求所在的 UTC 小时，会话按这个时间归属
+    "sessions": [{                    // counted after deduplicating by session ID on this machine; the session ID itself is not reported
+      "hourStart": "…Z",              // the UTC hour of the session's first request, which is the hour the session is attributed to
       "agent": "claude-code", "project": "p_…", "count": 3
     }]
   },
-  "projects": {                       // 本次 rows / sessions / git 里引用到的所有项目键，都必须在这里出现
+  "projects": {                       // every project key referenced by this report's rows / sessions / git must appear here
     "p_…": {"name": "sdtm-pedia", "remote": "github.com/owner/sdtm-pedia"}
   },
   "quota": [{"account": "a_1f2e3d4c", "agent": "claude-code", "window": "7d",
              "usedPct": 41, "resetsAt": "…", "sampledAt": "…"}],
-  "plans": [{"account": "a_1f2e3d4c", "agent": "claude-code", "plan": "Pro", "seenAt": "…"}],   // 可选：订阅套餐名（§1.1 套餐）
+  "plans": [{"account": "a_1f2e3d4c", "agent": "claude-code", "plan": "Pro", "seenAt": "…"}],   // optional: subscription plan display name (§1.1 Plans)
   "runtimes": [{"agent": "codex", "version": "x.y.z", "processes": 2, "activeSessions": 1}],
-  "git": [{                           // 快照：每个项目近 60 天内、作者是本人的提交
-    "project": "p_…", "remote": true,  // remote=false 表示仓库没有远端
-    "commits": [{"t": "…", "hash": "4be0d71…（完整 40 位）", "branch": "main", "title": "docs: …",
-                 "pushed": true,            // false = 还没推到任何远端；远端来源没有同 hash 时，hub 用 local 兜底（§2.1）
-                 "nFiles": 3}]              // 可选：这个提交改动的文件数（只有数字，没有文件名）；合并提交为 0
+  "git": [{                           // snapshot: commits in each project from the last 60 days authored by the user
+    "project": "p_…", "remote": true,  // remote=false means the repo has no remote
+    "commits": [{"t": "…", "hash": "4be0d71… (full 40 characters)", "branch": "main", "title": "docs: …",
+                 "pushed": true,            // false = not yet pushed to any remote; when no remote source has the same hash, the hub falls back to local (§2.1)
+                 "nFiles": 3}]              // optional: number of files this commit changed (only a number, no file names); merge commits are 0
   }],
   "jobs": [{"name": "backup", "lastRun": "…", "lastSuccess": "…", "ok": true}]
 }
 ```
 
-### 1.1 语义
+### 1.1 Semantics
 
-- **usage 是区间快照，不是增量**：`range` 内本机的全部数据都要给出，hub 按 `(machine, range)` 整体替换。探针每次都从本地缓存重新聚合整个区间，日志的增量缓存只用来加速解析。
-- **防止被残缺数据覆盖**：转录文件会被清理（Claude Code 默认约 30 天）。
-  - hub 按 `(machine, hourStart)` **逐小时**比较：对 2 天以前的小时，新值的请求数比已有值少 5% 以上时，**保留旧值**，并写一条告警。告警会显示在私有版上。
-  - 合法的下调（例如修了去重 bug）走显式重设基线：在请求体里加 `usage.rebaseline: true`。只有 `probeVersion` 比该机器上次上报的版本新，或者运行 hub 的手动命令时，才接受重设。
-- **会话**：会话只存在于一台机器上，hub 跨机器直接相加即可。
-  - 一个会话跨小时、跨模型，也只计一次。
-  - 归属时间取"第一条请求"：先按全局 message.id 去重，再取本会话里第一条**不是重放**的请求。resume 和 subagent 会带着原时间戳重放历史请求，那些不算。
-  - 跨零点的会话归到第一条请求所在的那一天。
-  - 同一个请求出现在多个会话的转录里（fork、resume）时，归属**最早创建的那个转录文件**所在的会话；用量取 output 最大的那份。
-- **去重的前提**：每台机器只解析本机产生的转录。`~/.claude` 和 `~/.codex` 如果被同步盘或 dotfiles 同步过，探针要检测出来并告警，同步过来的副本跳过不解析。
-- **项目键**：
-  1. 取 cwd 所在仓库的根目录（`git rev-parse --show-toplevel`）。cwd 不在任何 git 仓库里时，记为保留键 `p_other`，按私有处理；`projects` 里要有 `"p_other": {"name": "other", "remote": null}`。
-  2. 有 `origin` 远端时，先把远端地址归一化成 `host/owner/repo`：去掉协议、凭据、端口和 `.git`，整体转小写（GitHub、Gitea 的路径不区分大小写），ssh 别名按 `.local` 里的映射表还原成真实主机。项目键 = `p_` + sha256(归一化后的远端地址) 的前 12 位。同一个仓库在不同机器上会得到同一个键。
-  3. 没有远端时，项目键 = `p_` + sha256(机器 id + 仓库根目录名) 的前 12 位，跨机器不合并。
-- **git 提交**：
-  - 按 `(machine, project)` 整体替换，rebase 掉的旧哈希会自然消失。
-  - 只计 `.local` 里配置的作者邮箱写的提交；邮箱本身不上报。
-  - `nFiles`（S17 R09）：每个仓库只多跑一次 `git log --numstat`，在本机数出每个提交的文件数，只上报数字。这次调用失败或超时时，提交照常上报，只是不带 `nFiles`。旧版探针不发这个字段，hub 照常接收；hub 也忽略提交里它不认识的键，所以 hub 可以先于探针升级。
-- **额度的窗口内重置**（2026-11-27）：用户手动重置额度时，用量回落而 `resetsAt` 不变。探针对每个 `(window, resetsAt)` 上报运行最大值；判断重置只看"新消息"：某个会话上报的值和它自己上一次不同。新消息比最大值低 5 个点以上，这个会话先记为疑点；同一个会话 60 秒或更久之后再次给出这样低的新消息、其间没有任何会话给出不算低的新消息（不低于最大值减 5 个点），才认定窗口内发生了重置，最大值从这个值重新算起（单个低值不算：会话刚醒来时会先报一两秒旧数字再改正；疑点只属于提出它的会话，两个会话各报一次低值不算）。其他样本（会话的第一条、重复的值、没有会话号的）只能抬高最大值，出现过重置之后完全不读，因为可能是重置前的数。重置之后，已经在新一轮里出现过的会话给出的高值直接计入；其他会话的高值同样要由它自己相隔 60 秒再报一次才计入。代价：重置后要等同一个会话的数字变化两次、相隔一分钟以上才显示出来。所以同一个窗口里 `usedPct` 可以下降，hub 仍然取最新样本。
-- **Antigravity 额度**（2026-12-01）：来源同上，是状态栏输入里的 `quota` 桶。`gemini-5h` → `5h`，`gemini-weekly` → `7d`，`usedPct` = (1 − `remaining_fraction`) × 100。`3p-5h` / `3p-weekly`（Antigravity 里的第三方模型）会和 Gemini 的窗口撞同一个 `(account, agent, window)`，不读；主要用第三方模型的账号因此看不到 Antigravity 额度。时间比探针当前时间晚一天以上的行跳过（坏行或时钟错过的行不能把账号或套餐钉住）；套餐只取最新账号自己的行。机器上没有 `shasum` / `sha256sum` 时记录器什么都不写。重置时间不晚于采样时间的桶（没用过的桶是 1970 年的占位）不算窗口。账号标识是登录邮箱的 sha256，记录器只写这个哈希、不写邮箱；文件里有多个账号时只取最新的那个。没用过的 5 小时窗口每次采样都报"5 小时后重置"，所以它的 `resetsAt` 会跟着往后挪，直到开始用量。
-- **OpenCode 没有额度来源**（2026-12-14）：它既不暴露额度窗口，也没有状态栏钩子，探针不上报它的 `quota` 或 `plans`；私有版和公开版都只有它的用量、会话和运行时。这是有意的降级，不要用别的 agent 的额度填补。
-- **额度**：`account` 是账号标识（邮箱或组织 ID）加盐后 sha256 的前 8 位。hub 按 `(account, agent, window)` 取最新的样本；某个窗口已过重置时间、而同一账号同一 agent 之后还在上报别的窗口时，说明套餐已不再有这个窗口（例如没有 5 小时限制的套餐），页面不再显示它，等它再出现新样本时自动恢复。页面上的 `quota[].account` 用 `.local` 里配置的代号（例如 `"K"`），一个 agent 有多个账号时访客也能区分。没有配置代号的新账号：私有版里显示哈希，公开版里整条丢弃，并在私有版上提示"有未命名账号"。
-- **套餐**（2026-12-01）：`plans` 每项是一个额度账号（`account` 与 `quota` 同一个哈希）的订阅套餐显示名。
-  - 来源：Claude 读 `~/.claude.json` 里 `oauthAccount` 的 `planDisplayName`，没有时取 `organizationType` 去掉 `claude_` 前缀（只读这两个键，邮箱、姓名等不读）；Codex 取近 8 天转录里最新一条带 `rate_limits.plan_type` 的值（`auth.json` 里 token 的套餐和到期日会过期，不用）。Antigravity 的套餐只出现在它传给状态栏命令的输入里（`plan_tier`，例如 Google AI Pro），由状态栏记录器 `scripts/agy-statusline-tap.sh` 记下，探针取最新一条。OpenCode 没有套餐来源，不上报。
-  - 显示名由探针把代码做通用整理：按 `_` 拆词、去掉开头的 `self serve`、各词首字母大写（例如 `self_serve_business_x` → `Business X`），不另起商品名。只允许字母、数字、空格和 `. + -`，最长 40 字符；不合格的那一项 hub 直接丢弃，不拒收整份报告。
-  - `seenAt` 是探针看到这个套餐的时间：Codex 取那条转录的时间，Claude 取 `profileFetchedAt`（Claude Code 上次拉取账号资料的时间），没有时取上报时刻。hub 按 `(account, agent)` 只保留 `seenAt` 最新的一条，不是最后收到的报告：同一账号在多台机器上时，某台机器的旧转录里还是旧套餐，不会把新套餐盖掉。`seenAt` 缺失或格式不对时按 hub 收到的时间算，晚于当前时间的按当前时间算。
-  - 省略 `plans` 不清空；标签不合格被丢弃时，hub 里原来的套餐也保留。旧 hub 忽略这个键，旧探针不发，页面就不显示套餐。
-  - 值为 `unknown` 一类的占位不上报。Codex 的套餐来自转录、账号来自 `auth.json`：刚切换登录、新账号还没有带套餐的转录时，可能短暂显示上一个账号的套餐。
-  - 没有到期日：本地没有可靠的续费或到期时间。
-- **快照过期**：机器离线超过 15 分钟后，它的 `runtimes` 视为过期，页面上标成灰色；`jobs` 保留最后一次的值。
-- 各个部分都可以省略。省略表示"这次没有新数据"，不等于清空。
+- **usage is a range snapshot, not an increment**: all of this machine's data in `range` must be given, and the hub replaces it wholesale by `(machine, range)`. Each time, the probe re-aggregates the whole range from its local cache; the log's incremental cache is used only to speed up parsing.
+- **Guard against being overwritten by incomplete data**: transcript files get cleaned up (Claude Code defaults to about 30 days).
+  - The hub compares **hour by hour** by `(machine, hourStart)`: for hours older than 2 days, when the new value's request count is more than 5% lower than the existing value, it **keeps the old value** and writes a warning. Warnings are shown in the private view.
+  - A legitimate downward revision (e.g. after fixing a dedup bug) goes through an explicit rebaseline: add `usage.rebaseline: true` to the request body. The rebaseline is accepted only when `probeVersion` is newer than the version the machine last reported, or when the hub's manual command is run.
+- **Sessions**: a session exists on only one machine, so the hub can simply add them across machines.
+  - A session that spans hours or models is still counted once.
+  - The attribution time is the "first request": first dedup globally by message.id, then take the first request in this session that is **not a replay**. resume and subagents replay historical requests with their original timestamps; those do not count.
+  - A session crossing midnight is attributed to the day of its first request.
+  - When the same request appears in the transcripts of several sessions (fork, resume), it is attributed to the session of the **earliest-created transcript file**; the usage is taken from the copy with the largest output.
+- **Precondition for dedup**: each machine parses only the transcripts produced on that machine. If `~/.claude` and `~/.codex` have been synced by a sync drive or dotfiles, the probe must detect this and warn, and skip parsing the synced copies.
+- **Project key**:
+  1. Take the root of the repo containing the cwd (`git rev-parse --show-toplevel`). When the cwd is not inside any git repo, it is recorded as the reserved key `p_other` and treated as private; `projects` must contain `"p_other": {"name": "other", "remote": null}`.
+  2. With an `origin` remote, first normalize the remote address to `host/owner/repo`: strip the protocol, credentials, port and `.git`, lowercase the whole thing (GitHub and Gitea paths are case-insensitive), and resolve ssh aliases to the real host via the mapping table in `.local`. The project key = `p_` + the first 12 characters of sha256(the normalized remote address). The same repo on different machines gets the same key.
+  3. Without a remote, the project key = `p_` + the first 12 characters of sha256(machine id + repo root directory name), and it is not merged across machines.
+- **git commits**:
+  - Replaced wholesale by `(machine, project)`; old hashes removed by a rebase disappear naturally.
+  - Only commits authored by the author email configured in `.local` are counted; the email itself is not reported.
+  - `nFiles` (S17 R09): run `git log --numstat` once more per repo, count each commit's files locally, and report only the number. If this call fails or times out, commits are still reported, just without `nFiles`. An old probe does not send this field and the hub accepts it as usual; the hub also ignores keys it does not recognize in commits, so the hub can be upgraded before the probes.
+- **In-window quota resets** (2026-11-27): when the user manually resets a quota, usage drops but `resetsAt` does not change. The probe reports a running maximum for each `(window, resetsAt)`; a reset is judged only from "new messages": a value a session reports that differs from its own previous value. A new message more than 5 points below the maximum is first recorded as a suspicion for that session; only when the same session again gives such a low new message 60 seconds or more later, while no session in between gives a new message that is not low (not below the maximum minus 5 points), is a reset deemed to have happened inside the window, and the maximum is recomputed from that value (a single low value does not count: a session just waking up reports an old number for a second or two before correcting itself; a suspicion belongs only to the session that raised it, and two sessions each reporting one low value does not count). Other samples (a session's first, a repeated value, one with no session number) can only raise the maximum and are not read at all after a reset has occurred, because they may be numbers from before the reset. After a reset, a high value given by a session that has already appeared in the new round is counted directly; a high value from another session likewise counts only after it re-reports it itself 60 seconds later. Cost: after a reset, the number shows only after the same session's value changes twice, more than a minute apart. So `usedPct` in the same window can go down, and the hub still takes the latest sample.
+- **Antigravity quota** (2026-12-01): same source as above, the `quota` bucket in the statusline input. `gemini-5h` → `5h`, `gemini-weekly` → `7d`, `usedPct` = (1 − `remaining_fraction`) × 100. `3p-5h` / `3p-weekly` (third-party models in Antigravity) would collide with Gemini's windows on the same `(account, agent, window)` and are not read; an account that mainly uses third-party models therefore shows no Antigravity quota. Rows whose time is more than a day later than the probe's current time are skipped (a bad row or a row with a missed clock must not pin an account or plan); plans take only the newest account's own row. When the machine has no `shasum` / `sha256sum`, the recorder writes nothing. Buckets whose reset time is not later than the sample time (unused buckets are a 1970 placeholder) do not count as windows. The account identifier is the sha256 of the login email; the recorder writes only this hash, never the email; when the file holds several accounts, only the newest is taken. An unused 5-hour window reports "resets in 5 hours" on every sample, so its `resetsAt` keeps moving back until usage begins.
+- **OpenCode has no quota source** (2026-12-14): it exposes neither quota windows nor a statusline hook, so the probe reports neither `quota` nor `plans` for it; both the private and public views have only its usage, sessions and runtime. This is a deliberate degradation; do not fill it in with another agent's quota.
+- **Quota**: `account` is the first 8 characters of the salted sha256 of the account identifier (email or organization ID). The hub takes the latest sample per `(account, agent, window)`; when a window has passed its reset time and the same account and agent later keep reporting other windows, that means the plan no longer has this window (e.g. a plan without a 5-hour limit), the page stops showing it, and it recovers automatically once a new sample appears again. The `quota[].account` on the page uses the code configured in `.local` (e.g. `"K"`), so a visitor can tell accounts apart when an agent has several. A new account with no configured code: the private view shows the hash, the public view drops the whole entry, and the private view shows a hint that "there is an unnamed account".
+- **Plans** (2026-12-01): each `plans` entry is the subscription plan display name of a quota account (`account` is the same hash as in `quota`).
+  - Source: Claude reads `planDisplayName` of `oauthAccount` in `~/.claude.json`, falling back to `organizationType` with the `claude_` prefix removed (only these two keys are read; email, name and so on are not); Codex takes the newest value bearing `rate_limits.plan_type` from the last 8 days of transcripts (the plan and expiry in `auth.json` tokens go stale, so they are not used). Antigravity's plan appears only in the input it passes to the statusline command (`plan_tier`, e.g. Google AI Pro), recorded by the statusline recorder `scripts/agy-statusline-tap.sh`, and the probe takes the newest one. OpenCode has no plan source and reports none.
+  - The probe normalizes the code into a display name generically: split into words on `_`, drop a leading `self serve`, capitalize each word (e.g. `self_serve_business_x` → `Business X`), without inventing a product name. Only letters, digits, space and `. + -` are allowed, up to 40 characters; the hub simply drops a non-conforming entry rather than rejecting the whole report.
+  - `seenAt` is when the probe saw this plan: Codex takes that transcript's time, Claude takes `profileFetchedAt` (when Claude Code last fetched the account profile), and when absent the report time is used. The hub keeps only the entry with the newest `seenAt` per `(account, agent)`, not the last report received: when one account is on several machines, an old transcript on some machine still holds the old plan and will not overwrite the new plan. When `seenAt` is missing or malformed, the hub's receive time is used; a time later than now is treated as now.
+  - Omitting `plans` does not clear it; when a label is dropped as non-conforming, the existing plan in the hub is kept too. An old hub ignores this key and an old probe does not send it, so the page shows no plan.
+  - A placeholder value such as `unknown` is not reported. Codex's plan comes from transcripts and its account from `auth.json`: right after switching logins, while the new account has no transcript with a plan yet, the previous account's plan may briefly show.
+  - No expiry date: there is no reliable renewal or expiry time locally.
+- **Snapshot staleness**: once a machine has been offline for more than 15 minutes, its `runtimes` are treated as stale and marked grey on the page; `jobs` keep their last value.
+- Every section may be omitted. Omission means "no new data this time" and does not equal clearing.
 
-### 1.2 不上报
+### 1.2 Not reported
 
-对话正文、命令行、绝对路径、会话 ID、文件名、作者邮箱、账号原文。
+Conversation bodies, command lines, absolute paths, session IDs, file names, author emails, plaintext account identifiers.
 
-（S17 R09 确认：探针只报文件数 `nFiles`，不报文件名。页面上的文件路径只由 hub 从 GitHub 取，见 §2.1。）
+(S17 R09 confirms: probes report only the file count `nFiles`, never file names. File paths on the page are fetched only by the hub from GitHub, see §2.1.)
 
-## 2. 页面数据 `athrBOX.page/1`
+## 2. Page data `athrBOX.page/1`
 
-网页读取 `window.GB`。公开快照把它内嵌进 HTML，私有在线版由服务端注入。
+The web page reads `window.GB`. The public snapshot inlines it into the HTML; the private online view injects it server-side.
 
 ```jsonc
 {
@@ -133,132 +133,132 @@
     "byAgent": [{"agent", "requests", "tokens": {…}, "costUsd"}],
     "byModel": [{"model", "agent", "requests", "costUsd"}],
     "byProject": [{"project": Text, "public": bool, "requests", "costUsd"}],   // provisional
-    "hourly": [{"hour", "requests", "costUsd"}]                                // provisional；不进公开版
+    "hourly": [{"hour", "requests", "costUsd"}]                                // provisional; not in the public view
   },
 
-  "trend": [{"date", "costUsd": {"claude-code": 41.2, "codex": 7.5}}],  // 近 30 天，旧→新，最后一项是今天
+  "trend": [{"date", "costUsd": {"claude-code": 41.2, "codex": 7.5}}],  // last 30 days, old→new, the last item is today
 
   "quota": [{
-    "account": "K",  /* 代号 */ "agent", "window": "5h" | "7d",
+    "account": "K",  /* code */ "agent", "window": "5h" | "7d",
     "usedPct", "resetsAt", "sampledAt",
-    "history": [{"t", "usedPct"}]              // 当前窗口内的样本
+    "history": [{"t", "usedPct"}]              // samples within the current window
   }],
 
-  "plans": [{"account": "K", "agent", "plan": "Pro"}],   // 只在私有版：不在 public_fields.json 里，导出时丢弃；账号代号同 quota
+  "plans": [{"account": "K", "agent", "plan": "Pro"}],   // private view only: not in public_fields.json, dropped on export; account code same as quota
 
   "contributions": {
     "total": 6832,                              // = sum(days[].count)
-    "days": [{"date", "count"}]                 // 从 53 周前的那个周日起，到今天为止
+    "days": [{"date", "count"}]                 // from the Sunday 53 weeks ago through today
   },
 
-  "activity": [{                                // 新→旧，最多 50 条
+  "activity": [{                                // new→old, at most 50 entries
     "t", "source": "github" | "gitea" | "local",
     "repo": Text, "public": bool, "title",
-    "branch", "hash", "url", "machine",         // 私有条目在公开版里这几项都是 null
-    "pushed": bool,                             // provisional：false = 只在本地，还没推到远端
-    "author",                                   // 可选（S17 R09）：hub 的 GitHub 登录名；私有版每条都有，公开版只在公开条目上，私有条目为 null
-    "nFiles",                                   // 可选：文件数（探针或 GitHub），可为 null；合并提交可为 0
-    "files": [{"s": "M" | "A" | "R" | "D", "p"}] // 可选：文件路径，只在去重后来源是 github、仓库当前公开的条目上；最多 50 条，nFiles 是真实总数
+    "branch", "hash", "url", "machine",         // for private entries these are all null in the public view
+    "pushed": bool,                             // provisional: false = local only, not yet pushed to a remote
+    "author",                                   // optional (S17 R09): the hub's GitHub login; present on every private-view entry, and in the public view only on public entries, null on private ones
+    "nFiles",                                   // optional: file count (probe or GitHub), may be null; merge commits may be 0
+    "files": [{"s": "M" | "A" | "R" | "D", "p"}] // optional: file paths, only on entries whose deduped source is github and whose repo is currently public; at most 50, nFiles is the true total
   }],
 
-  "machines": [{ … }],   // provisional：id、label: Text、role（可为 null）、os（可为 null）、icon（可为 null）、color（可为 null）、online、lastSeen、probeLastReport、system、history
-  "services": [{ … }],   // provisional：一个服务一行（hub 在导出前合并容器与监控，打码后无法再合并）；name: Text、kind（container|monitor|both）、machine（可为 null：没配机器的监控）、status（up|down|paused|pending|maintenance|unknown）、uptimePct24h、cpuPct、memBytes
-  "runtimes": [{ … }],   // provisional：machine、agent、version（可为 null）、processes、activeSessions、stale
-  "jobs":     [{ … }],   // provisional：name: Text、machine、lastRun、lastSuccess、ok
+  "machines": [{ … }],   // provisional: id, label: Text, role (may be null), os (may be null), icon (may be null), color (may be null), online, lastSeen, probeLastReport, system, history
+  "services": [{ … }],   // provisional: one service per row (the hub merges containers and monitors before export; they cannot be merged after masking); name: Text, kind (container|monitor|both), machine (may be null: a monitor with no machine configured), status (up|down|paused|pending|maintenance|unknown), uptimePct24h, cpuPct, memBytes
+  "runtimes": [{ … }],   // provisional: machine, agent, version (may be null), processes, activeSessions, stale
+  "jobs":     [{ … }],   // provisional: name: Text, machine, lastRun, lastSuccess, ok
 
-  "hidden": ["jobs"]     // 公开版里整块不公开的面板；这些块的值为 []
+  "hidden": ["jobs"]     // panels entirely withheld from the public view; these blocks have value []
 }
 ```
 
-### 2.1 hub 的计算规则
+### 2.1 Hub computation rules
 
-- **代码活动按 hash 跨来源去重**，同一个提交只保留一条，来源优先级 github > gitea > local。
-  - **local 兜底**（2026-11-17 用户决定）：有远端、已经推送、但 GitHub / Gitea 采集里找不到同 hash 的本地提交（私有仓库、非默认分支、没配 token 等），也计入 `activity`、`contributions` 和 `code.commits`，来源记为 `local`。
-  - 同一个 hash 只要 github 或 gitea 来源里有，就只保留那一条；`machine` 从同 hash 的 local 行补上。
-  - 这取代了原来"local 只保留无远端项目和未推送提交"的规则。
-  - **已知偏差**：用 squash 或 rebase 合并时，远端上是一个新 hash，本地分支上的原始提交 hash 在远端找不到，会按 local 兜底再算一次。同一份工作因此被计两次，`contributions` 和 `code.commits` 偏高，偏高的幅度取决于这种合并方式用得多不多。hub 不按标题或时间猜测去重，因为猜错会漏掉真实提交。
-- **作者与文件（S17 R09，2026-11-21 用户决定 D8）**：
-  - `author` = hub 采集 GitHub 时记下的登录名（kv `github.login`），不来自探针。私有版每条都带。
-  - `nFiles` 存在 hub 表 `commit_files`（按 hash），来自探针上报的文件数或 GitHub；路径列表只来自 GitHub；数字取 GitHub 和探针两者中较大的那个，不论谁先到（GitHub 接口第一页最多列 300 个文件，大提交的列表会被截断）。没有 GitHub 列表时，探针报的数字就是 `nFiles`。
-  - `files` 只由 hub 从 GitHub 单提交接口 `GET /repos/{nwo}/commits/{sha}`（`files[].filename`、`status`）取，只取 github 来源、当前公开的提交，按 hash 永久缓存（提交不可变）；每次采集最多 200 个，新的先取，遇到限流（429，或 403 且剩余额度为 0 或带 `Retry-After` 的次级限流）就停到下一轮。404 / 422 也记为已取（没有列表），其他错误（含超时、断连、不是 JSON）跳过这个提交，下一轮重试；连续失败 5 次就停到下一轮。
-  - GitHub 的 status 映射：`added` → A、`removed` → D、`modified` → M、`renamed` → R、`copied` → A、`changed` → M，其他 → M。每个提交最多保留 50 条路径，`nFiles` 是总数。
-  - 私有仓库、Gitea 和 local 提交在两个视图里都只显示文件数。
-- `contributions.days[].count` = 当天去重后的提交数。它不是 GitHub 官方的贡献数，所以 S10 要把 c-v6 的标题"GitHub 贡献"改成"提交"一类的说法。GitHub 主页显示的官方总数（含 issue、PR 等）如果要展示，另外放在可选字段 `contributions.githubOfficialTotal`。
-- `trend` 的最后一项必须是今天，它的值与 `today` 一致。
-- 其余规则（`hub/page.py`）：
-  - 切日、切小时按 hub 配置的 `tz`。前后半年内只要有一个偏移不是整点（例如夏令时切成半小时偏移），就拒绝生成。页面里的时间一律换算成这个时区的偏移。
-  - `trend` 每一项都有 `claude-code`、`codex`、`antigravity` 和 `opencode` 四个键，没有用量的日子为 0。
-  - `quota`：每个 `(account, agent, window)` 取最新样本（`resetsAt` 早于该账号该 agent 最新样本的窗口不输出）；`history` 是 `resetsAt - 窗口长度` 之后的样本。代号来自 hub 配置 `[accounts]`，没配的显示哈希，并在 `warnings` 里提示。
-  - `services`：容器（Beszel 统计 / Docker 状态）和 Kuma 监控按 `(machine, 名字归一化后相等)` 合并；名字不同的用 hub 配置 `[services.merge]`（监控名 → 容器名）指定。没有配置机器的监控，只有在匹配的容器名在所有机器里唯一时才合并；否则单独成一行，`machine` 为 `null`。合并行用监控名，状态取两者中更差的。
-  - `runtimes[].stale`：该机器探针超过 15 分钟没有上报。`machines[].online`：Beszel 15 分钟内报告在线，或探针 15 分钟内上报过。
-  - `machines[].system` 要么字段齐全，要么为 `null`。当前值取 Beszel 最近一条 1 分钟记录（15 分钟内且字段齐全）；没有时退回最近一个 20 分钟点。`history` 仍是 20 分钟序列。没有探针的机器，`role` / `os` / `label` 来自 hub 配置 `[machines.<代号>]`。
-  - `machines[].icon` / `color` 来自 hub 配置 `[machines.<代号>] icon = "…"`、`color = "…"`，公开版也带（不涉及隐私）。
-    - icon ∈ `laptop | desktop | server | vm | nas | mini | cloud | pi`；color ∈ `blue | green | paper | violet | orange | cyan | yellow | red`。
-    - 没配置时给默认值：icon 按 role 和 os（dev / work → laptop，非 macOS 的 dev → desktop；deploy：macOS → mini、Linux → vm、其他 → server；gitea：macOS → nas、其他 → server；其余 server）；color 按代号固定取色板里的一个。
-    - 配置了但不在名单里：输出 `null`，并在 `warnings` 里写一条 `machine-config`。前端遇到 `null` 按同样的规则画默认图标和颜色。
+- **Code activity is deduplicated across sources by hash**; a commit keeps only one entry, with source priority github > gitea > local.
+  - **local fallback** (2026-11-17 user decision): a local commit that has a remote and is already pushed but whose hash cannot be found in the GitHub / Gitea collection (private repo, non-default branch, no token configured, etc.) is also counted into `activity`, `contributions` and `code.commits`, with source recorded as `local`.
+  - For the same hash, if the github or gitea source has it, only that one entry is kept; `machine` is filled in from the local row with the same hash.
+  - This replaces the earlier rule that "local keeps only remote-less projects and unpushed commits".
+  - **Known bias**: when a merge uses squash or rebase, the remote gets a new hash, the original commit hash on the local branch cannot be found on the remote, and it is counted again via the local fallback. The same work is thus counted twice, and `contributions` and `code.commits` run high; how high depends on how often this merge style is used. The hub does not guess at dedup by title or time, because guessing wrong would drop real commits.
+- **Author and files (S17 R09, 2026-11-21 user decision D8)**:
+  - `author` = the GitHub login the hub recorded when collecting GitHub (kv `github.login`), not from the probe. Every private-view entry carries it.
+  - `nFiles` is stored in the hub table `commit_files` (by hash), sourced from the probe's reported file count or from GitHub; the path list comes only from GitHub; the number takes the larger of GitHub and the probe, regardless of which arrives first (the GitHub API's first page lists at most 300 files, so a large commit's list is truncated). Without a GitHub list, the probe's reported number is `nFiles`.
+  - `files` is fetched only by the hub from GitHub's single-commit endpoint `GET /repos/{nwo}/commits/{sha}` (`files[].filename`, `status`), only for commits whose source is github and that are currently public, cached forever by hash (commits are immutable); at most 200 per collection run, newest first, stopping until the next round on rate limiting (429, or 403 with zero remaining quota or with `Retry-After`, i.e. secondary rate limiting). 404 / 422 are also recorded as fetched (no list); other errors (including timeout, disconnect, not JSON) skip this commit and retry next round; after 5 consecutive failures, stop until the next round.
+  - GitHub status mapping: `added` → A, `removed` → D, `modified` → M, `renamed` → R, `copied` → A, `changed` → M, anything else → M. Each commit keeps at most 50 paths; `nFiles` is the total.
+  - Private-repo, Gitea and local commits show only the file count in both views.
+- `contributions.days[].count` = the deduplicated commit count for that day. It is not GitHub's official contribution count, so S10 must change c-v6's heading "GitHub contributions" to something like "commits". If the official total shown on the GitHub profile (including issues, PRs, etc.) is to be displayed, put it separately in the optional field `contributions.githubOfficialTotal`.
+- The last item of `trend` must be today, with values consistent with `today`.
+- Other rules (`hub/page.py`):
+  - Day and hour boundaries follow the hub's configured `tz`. If any offset within six months either way is not a whole hour (e.g. daylight saving cutting to a half-hour offset), generation is refused. All times on the page are converted to this timezone's offset.
+  - Every `trend` item has the four keys `claude-code`, `codex`, `antigravity` and `opencode`; a day with no usage is 0.
+  - `quota`: take the latest sample per `(account, agent, window)` (a window whose `resetsAt` is earlier than that account and agent's latest sample is not output); `history` is the samples after `resetsAt - window length`. Codes come from the hub config `[accounts]`; an unconfigured one shows its hash and is noted in `warnings`.
+  - `services`: containers (Beszel stats / Docker state) and Kuma monitors are merged by `(machine, equal normalized names)`; names that differ are specified via the hub config `[services.merge]` (monitor name → container name). A monitor with no machine configured is merged only when the matching container name is unique across all machines; otherwise it becomes its own row with `machine` set to `null`. A merged row uses the monitor name, and its status takes the worse of the two.
+  - `runtimes[].stale`: that machine's probe has not reported for more than 15 minutes. `machines[].online`: Beszel reported online within 15 minutes, or the probe reported within 15 minutes.
+  - `machines[].system` is either complete or `null`. The current value comes from Beszel's latest 1-minute record (within 15 minutes and with complete fields); when absent it falls back to the latest 20-minute point. `history` remains a 20-minute series. For a machine without a probe, `role` / `os` / `label` come from the hub config `[machines.<code>]`.
+  - `machines[].icon` / `color` come from the hub config `[machines.<code>] icon = "…"`, `color = "…"`, and the public view carries them too (no privacy concern).
+    - icon ∈ `laptop | desktop | server | vm | nas | mini | cloud | pi`; color ∈ `blue | green | paper | violet | orange | cyan | yellow | red`.
+    - Defaults when unconfigured: icon by role and os (dev / work → laptop, non-macOS dev → desktop; deploy: macOS → mini, Linux → vm, other → server; gitea: macOS → nas, other → server; otherwise server); color is a fixed pick from the palette by code.
+    - Configured but not in the list: output `null` and write a `machine-config` entry in `warnings`. When the front end sees `null`, it draws the default icon and color by the same rules.
 
-### 2.2 详情页字段（*provisional*）
+### 2.2 Detail-page fields (*provisional*)
 
-只在私有版里出现。没有加进 `public_fields.json`，所以导出器默认丢弃它们。
+These appear only in the private view. They were not added to `public_fields.json`, so the exporter drops them by default.
 
-**例外**（2026-11-27 用户决定，以下各项进公开版）：
-- `usageDays` 的每日合计（`date`、`requests`、`sessions`、`unpricedRequests`、`tokens`、`cacheHitRate`、`costUsd`）和 `byAgent`、`byModel`：全是数字、agent 和模型名（模型名规则同 `today.byModel`：价格表以外的记为 `"other"`）。
-- `usageDays[].byMachine`：`machine` 的类型是 `code`；没有公开代号的机器，导出器把那一行去掉（当天各行之和因此可能小于合计）。
-- `usageDays[].byProject`：规则和 `today.byProject` 完全一样。公开仓库显示名字，其余合并成每天一行 `{"masked": true, "group": "private"}`（`requests`、`sessions`、`unpricedRequests`、`costUsd` 求和）；闸门对每一天分别检查"私有行必须是合并行、合并行 `public: false`、每天最多一行"。`hidden` 里有 `byProject` 时，每一天的 `byProject` 也是 `[]`。里面的名字仍然算私有名（§3 规则 6）。
-- `today.hourly`（`hour`、`requests`、`costUsd`）、`machines[].todayByAgent`（`agent`、`requests`、`unpricedRequests`、`costUsd`、`sessions`）、`machines[].history[].diskPct`、`contributions.githubOfficialTotal`：只有数字和 agent 枚举。
+**Exceptions** (2026-11-27 user decision; the following go into the public view):
+- The daily totals of `usageDays` (`date`, `requests`, `sessions`, `unpricedRequests`, `tokens`, `cacheHitRate`, `costUsd`) plus `byAgent` and `byModel`: all numbers, agents and model names (model-name rules are the same as `today.byModel`: anything outside the price table is recorded as `"other"`).
+- `usageDays[].byMachine`: the type of `machine` is `code`; for a machine with no public code, the exporter drops that row (so the sum of a day's rows may be less than the total).
+- `usageDays[].byProject`: the rules are exactly the same as `today.byProject`. Public repos show their name, and the rest are merged into one row per day, `{"masked": true, "group": "private"}` (summing `requests`, `sessions`, `unpricedRequests`, `costUsd`); for each day the gate separately checks that "private rows must be the merged row, the merged row must be `public: false`, and there is at most one merged row per day". When `hidden` contains `byProject`, each day's `byProject` is also `[]`. The names inside still count as private names (§3 rule 6).
+- `today.hourly` (`hour`, `requests`, `costUsd`), `machines[].todayByAgent` (`agent`, `requests`, `unpricedRequests`, `costUsd`, `sessions`), `machines[].history[].diskPct`, `contributions.githubOfficialTotal`: numbers and agent enums only.
 
-`code` 和 `warnings` 仍然只在私有版。前端看到某天没有 `byProject` / `byMachine` 键（旧快照），就不显示对应的分组和面板。
+`code` and `warnings` still stay private-only. When the front end sees a day lacking the `byProject` / `byMachine` keys (an old snapshot), it does not show the corresponding grouping and panel.
 
 ```jsonc
 {
-  "usageDays": [{                  // 近 90 天，旧→新，最后一项是今天；没有用量的日子全为 0
+  "usageDays": [{                  // last 90 days, old→new, the last item is today; days with no usage are all 0
     "date", "requests", "sessions", "unpricedRequests", "tokens": {…}, "cacheHitRate", "costUsd",
     "byAgent":   [{"agent", "requests", "sessions", "tokens": {…}, "costUsd"}],
-    "byModel":   [{"model", "agent", "requests", "unpricedRequests", "tokens": {…}, "costUsd"}],   // costUsd 规则同 today.byModel
+    "byModel":   [{"model", "agent", "requests", "unpricedRequests", "tokens": {…}, "costUsd"}],   // costUsd rules same as today.byModel
     "byProject": [{"project": Text, "public", "requests", "sessions", "unpricedRequests", "costUsd"}],
-    "byMachine": [{"machine", "requests", "sessions", "unpricedRequests", "tokens": {…}, "costUsd"}]   // 机器代号；按 costUsd、requests 降序；各项之和等于当天合计
+    "byMachine": [{"machine", "requests", "sessions", "unpricedRequests", "tokens": {…}, "costUsd"}]   // machine code; descending by costUsd, requests; the entries sum to the day's total
   }],
   "code": {
-    "repos": [{"repo": Text,     /* 有远端时按远端归并，没有远端时按名字 */ "public", "sources": ["github"|"gitea"|"local"], "commits", "unpushed",
-               "machines": ["A"], "lastCommit"}],      // 与 contributions 同一时间范围、同一份去重结果；按 lastCommit 新→旧
-    "commits": [{ …同 activity[] 的条目 }]              // 近 90 天，新→旧，最多 500 条
+    "repos": [{"repo": Text,     /* grouped by remote when there is one, by name when there is none */ "public", "sources": ["github"|"gitea"|"local"], "commits", "unpushed",
+               "machines": ["A"], "lastCommit"}],      // same time range and same dedup result as contributions; by lastCommit new→old
+    "commits": [{ …same entries as activity[] }]              // last 90 days, new→old, at most 500 entries
   },
-  "warnings": [{"t", "machine", "kind", "detail"}]      // 近 7 天的 hub 告警（shrink、rebaseline-refused 等）和未命名账号；t 可为 null
+  "warnings": [{"t", "machine", "kind", "detail"}]      // the last 7 days of hub warnings (shrink, rebaseline-refused, etc.) and unnamed accounts; t may be null
 }
 ```
 
-已有块的扩充（同样是 *provisional*）：
-- `machines[].history[]` 增加 `diskPct`。history 覆盖近 24 小时，每 20 分钟一个点（来自 Beszel）。
-- `machines[].todayByAgent`：`[{"agent", "requests", "unpricedRequests", "costUsd", "sessions"}]`，这台机器今天（按 hub 时区切日）按 agent 的用量，来自 `usage` / `sessions` 表按 machine 汇总；`costUsd` 只累加已定价部分（§0）。今天没有用量的机器为 `[]`。
-- `contributions.githubOfficialTotal`：采集过 GitHub 日历后才给出。
+Extensions to existing blocks (likewise *provisional*):
+- `machines[].history[]` gains `diskPct`. history covers the last 24 hours, one point every 20 minutes (from Beszel).
+- `machines[].todayByAgent`: `[{"agent", "requests", "unpricedRequests", "costUsd", "sessions"}]`, this machine's usage today (day cut by the hub timezone) by agent, aggregated from the `usage` / `sessions` tables by machine; `costUsd` adds up only the priced part (§0). A machine with no usage today is `[]`.
+- `contributions.githubOfficialTotal`: given only after the GitHub calendar has been collected.
 
-## 3. 公开版不变量（导出器构建、闸门检查，任何一条不满足就拒绝发布）
+## 3. Public-view invariants (the exporter builds them, the gate checks them; any one failing refuses publication)
 
-1. **白名单重建**：`schema/public_fields.json` 是一张"字段路径 → 值类型"的表。导出器只复制表里列出的路径，构建出公开版。**新增的字段默认不进公开版**，必须显式加进这张表。闸门遇到表外的 key 就拒绝。
-2. **Text 字段**（类型 `text`）：要么是 `{"masked": true…}`，要么它的值在 `.local/public.local.toml` 里**这个字段**的允许名单中。允许名单按字段分开；公开仓库名由 GitHub 可见性自动加入 `repo` 和 `project` 两个字段的名单。
-3. **逐值类型校验**：闸门对每条路径上的每个值，按表里声明的类型校验，不符合就拒绝。类型取值：
-   - 基本类型：`number`、`bool`、`null`；
-   - 时间与版本：`iso`（ISO 时间）、`date`（`YYYY-MM-DD`）、`hash`（`^[0-9a-f]{7,40}$`）、`semver`（`\d+.\d+.\d+`，可带 `-alpha`、`-beta`、`-rc` 和序号，例如 `1.0.0-rc.1`；不接受构建元数据）；
-   - 取值受限：`enum:a|b|…`（封闭枚举）、`const:…`（固定值）；`code`（机器或账号代号，`^[A-Z]$`，或 `.local` 里配置的代号）；`model`（价格表里出现过的模型名，或 `"other"`）；
-   - 需要特殊处理：`url:public-repo`（必须指向公开仓库）、`title`（走规则 5）、`text`（规则 2）。
-   - 提交文件与作者（S17 R09）：`path`（仓库内相对路径：不以 `/` 开头，没有 `.`、`..` 或空白的路径段，没有盘符和反斜杠，没有控制字符和格式字符，最长 300 个字符）；`enum:M|A|R|D`（文件状态）；`author`（只接受 `public.local.toml` 里 `authors` 列出的 GitHub 登录名，不接受自由文本，也不是 `text`，所以不能用占位符）。
-   - 类型后面加 `?` 表示也可以是 `null`。
-4. **私有条目**（`public: false`）：`branch`、`hash`、`url`、`machine`、`author` 一律为 `null`，`t` 截断到整点。
-   - **文件路径**（S17 R09）：`files` 非空 ⇒ 条目 `public: true`、`pushed: true` 且 `source == "github"`。只有 `pushed` 不够：它的意思是"推到了某个远端"，可能是私有的 Gitea。`files` 最多 50 条，`nFiles` 必须是不小于列表长度的整数；`nFiles` 在任何条目上都只能是非负整数或 `null`。闸门独立检查这几条。
-   - **导出器按提交降级**：一个提交里只要有一条路径不是干净的 `path`、含字母、数字、空格和 `. _ - / + @ , ( ) [ ] # ! $` 以外的字符（例如 `%`、`&`、反斜杠、引号、反引号、`<`、`>`、`:`、`~`、`=`，它们可能被闸门解码或认成网址、路径）、命中私有名 / 屏蔽词 / 私有分支片段 / 私有提交 hash、或者含有闸门在所有值里都查的内容（邮箱、IPv4、`*.ts.net` / `*.home.arpa` 主机名、密钥、家目录等知名目录；工单号、带点的目录名这类只在标题里查的不算），这个提交就去掉 `files`、只保留 `nFiles`。闸门把整份快照序列化后当成一条字符流来查，所以导出器拼好公开页后还要用同样的方式再查一遍：路径和前后的键、下一个文件连起来拼出私有名时（例如 `"p"` 加上 `ixel-forge/…`），只去掉造成命中的那些提交的列表。路径永远不会让整份快照被闸门拒绝。这一遍同时查页面 JSON 和打包进 index.html 的形式（`<` 写成 `\u003c`，U+2028 / U+2029 也转义），两种都查全部私有名。去掉了多少链接、文件列表、标题和作者，导出器只报数字（导出上下文的 `degraded` 和标准错误输出），不报名字，配置有问题时能看出来。
-   - **作者**：导出器只在公开条目上、值在 `authors` 里、且不命中任何私有词时保留 `author`，否则为 `null`。公开提交链接里含私有词（例如登录名是没列出的私有分支片段）时，链接也去掉。
-5. **提交标题**：先过正则打码（密钥、邮箱、IP、路径、工单号 `[A-Z][A-Z0-9]+-\d+`）和关键词屏蔽。`.local` 里的 `privateTitles` 开关有两档：`"prefix-only"`（默认，私有提交只保留 `fix:` 这类前缀；2026-11-17 用户决定）或 `"redacted"`（需显式配置，保留打码后的标题）。默认配置下，闸门也检查私有提交标题只剩前缀。
-6. **名单比对**：`.local/redact_terms.local.json` 里的词和所有私有名字，都不得出现在产物的任何位置，包括 HTML、JS 和注释。
-   - **归一化**：先做 NFKC，删掉格式字符（零宽空格、软连字符等），把西里尔 / 希腊同形字母换成拉丁字母，不分大小写，再去掉所有不是字母或数字的字符。
-   - 归一化后长度至少 5 的词，以及含非拉丁文字的词：在同样归一化后的全文里做子串匹配，这样 `FalconLedger`、`falcon_ledger`、`ｆａｌｃｏｎ-ledger`、`falcon/ledger` 都能拦下。
-   - 更短的词（如 `app`、`api`）：按整词匹配，避免大量误报。分词时 `_` 也算边界，camelCase、字母与数字、拉丁与其他文字之间也切开，所以 `owl_sync`、`OwlSync` 都能命中 `owl`，`bowling` 不会（2026-11-17 主控决定）。
-   - 闸门还会把 HTML 实体、`\uXXXX`、`\u{…}`、`\xHH`、CSS 转义、`%` 编码和 JS 字符串拼接反复解码到不再变化，对每一层都再查一遍。
-   - 导出器：标题里只要命中私有名字，整条标题只保留前缀（先解码 `%` 和 HTML 实体再匹配）。导出器还按闸门的全部解码层（HTML 实体、`\uXXXX`、`\u{…}`、`\xHH`、CSS 转义、`\/`、`%` 编码、JS 字符串拼接，反复解码、每一层都查）检查标题和公开分支：任一层命中私有名，或标题解码后出现闸门查的模式（邮箱、IP、网址等），标题只保留前缀，分支打码；发布的仍是原文，只解 `%` 和 HTML 实体（backlog A6）。
-   - 导出器：标题本身不含私有名、但和前后的 JSON 连起来才拼出私有名时（例如 `docs: note` 加上下一个键 `branch`），或者只在 index.html 的转义形式里拼出（`<b12` 在那里是 `u003cb12`），或者解码后才和前后连起来拼出（`docs: note` 加上 `branch`），只有造成命中的那条标题保留前缀，其他标题不动；前缀本身仍拼出私有名时（例如 `perf:` 加上 `branch`），整条标题写成 `******`（私有提交只剩前缀的标题也一样）；数量记在 `degraded.titlesJoined`（backlog A5、A6）。
-   - 导出器：公开提交的分支和前后的 JSON 连起来拼出私有名时（例如 `feat/wild` 加上下一个键 `hash`），只把那个提交的 `branch` 置为 `null`，其他提交不动；数量记在 `degraded.branchesJoined`（backlog A6）。
-   - 导出器：闸门在整份快照（页面 JSON，按 `--out` 写出的缩进形式和 index.html 里的紧凑转义形式，以及连起来的键和值，每个解码层）里查的模式（邮箱、IP、家目录 / 盘符 / `\\主机\` 路径、`*.ts.net` / `*.home.arpa` 主机、密钥、外部网址、协议相对地址），导出器自己也有一份（照抄闸门，不共用代码），按提交逐条查标题和分支。一个提交的标题或分支序列化后才形成这类模式时（例如标题里的 `\r\n` 在 JSON 里写成 `\\r\\n`，闸门读成 `\\主机\` 路径；标题里的 `"//host` 读成协议相对地址），按上面同样的方式降级：标题先保留前缀、仍命中就写成 `******`，分支置为 `null`；数量也记在 `degraded.titlesJoined` / `degraded.branchesJoined`（backlog A8）。
-   - `.local` 里可以给单个词指定匹配方式。
-   - **分支片段的豁免**（R10，2026-11-19 用户决定 D4）：私有分支名里有辨识度的片段算私有名，只有两种例外：片段（不分大小写）就是某个公开仓库名（b7e5216，保留：去掉它，配置里没列登录名时 11-19 的停发会重现）；或者它列在 `public.local.toml` 的 `branchFragments` 里。每一项按分支名同样的 `- / _` 拆开，各部分都豁免，例如列出 `IT-Passport-Learning` 就豁免 `Passport`、`Learning`。列出的词如果同时是私有仓库名、屏蔽词等，仍然是私有名：豁免只针对分支片段。拆出来的部分如果是某个私有名、屏蔽词、关键词或 `privateProjects` 的组成词，也不豁免：列出 `Falcon-Tools` 只豁免 `tools`，私有仓库 `falcon-ledger` 的 `falcon` 仍是私有名。导出器和闸门规则相同。
-   - **页面代码的本地检查**（backlog A7）：`web/` 里的代码也在全文里，长词按子串匹配，所以改 `web/`（例如背景画库）可能碰巧拼出私有名，闸门随后拒绝每一次发布。`scripts/check_web_terms.py` 直接调用闸门的匹配器（不另写一套，也不和导出器共用代码），用真实词表、真实配置和缓存的私有页（`.local/gate/page.private.json`，`--refresh` 从 hub 取）按 bundle 的方式把 index.html 和它内联的 `web/` 文件拼成整页来查（标签名和文件首尾连起来、两个文件连起来拼出的词也查得到），规则与闸门相同：强词查整页，弱词只查逐字内联代码以外的部分。数据脚本用占位代替，所以和真实数据连起来才拼出的词查不到；也只查私有名，不查闸门的其他模式。只输出 `web/<文件>:<行> term #<序号>`，只在整页里出现的命中报成 `web/index.html:?`。暂存区含 `web/` 时 pre-commit 钩子会运行它（[`install-probe.md`](../docs/runbooks/install-probe.md) 第 1 步）。
-   - **私有名的来源**：私有页里所有 Text 字段的值都算私有名（项目、仓库、机器、服务、任务的名字，包括 §2.2 的 `code.repos[].repo`、`code.commits[].repo`、`usageDays[].byProject[].project`），除非它被判定为公开或在允许名单里；另外还有私有提交的 hash、链接主机名和分支名里有辨识度的片段。`warnings` 这类自由文本不做启发式提取：自由文本里的主机名等信息靠 `redact_terms` 词表拦截（2026-11-17 主控裁定）。
-7. `hidden` 里列出的块，值为 `[]`（`byProject` 指 `today.byProject` 和每一天的 `usageDays[].byProject`；`machines` 同时清空每一天的 `usageDays[].byMachine`）。`today.hourly` 自 2026-11-27 起进公开版（用户决定，见 §2.2）。
+1. **Allowlist rebuild**: `schema/public_fields.json` is a "field path → value type" table. The exporter copies only the paths listed in the table to build the public view. **New fields do not go into the public view by default**; they must be added to this table explicitly. The gate refuses on any key outside the table.
+2. **Text fields** (type `text`): either `{"masked": true…}`, or the value is in the allowlist for **this field** in `.local/public.local.toml`. Allowlists are separate per field; public repo names are added automatically to the allowlists of the `repo` and `project` fields based on GitHub visibility.
+3. **Per-value type validation**: for every value at every path, the gate validates against the type declared in the table and refuses on mismatch. The type values are:
+   - Basic types: `number`, `bool`, `null`;
+   - Time and versions: `iso` (ISO time), `date` (`YYYY-MM-DD`), `hash` (`^[0-9a-f]{7,40}$`), `semver` (`\d+.\d+.\d+`, optionally with `-alpha`, `-beta`, `-rc` and a number, e.g. `1.0.0-rc.1`; build metadata is not accepted);
+   - Restricted values: `enum:a|b|…` (closed enum), `const:…` (fixed value); `code` (a machine or account code, `^[A-Z]$`, or a code configured in `.local`); `model` (a model name that appears in the price table, or `"other"`);
+   - Needing special handling: `url:public-repo` (must point to a public repo), `title` (goes through rule 5), `text` (rule 2).
+   - Commit files and author (S17 R09): `path` (a repo-relative path: does not start with `/`, has no `.`, `..` or blank path segment, no drive letter and no backslash, no control characters and no format characters, at most 300 characters); `enum:M|A|R|D` (file status); `author` (accepts only GitHub logins listed in `authors` in `public.local.toml`, not free text, and not `text`, so a placeholder cannot be used).
+   - A trailing `?` on a type means it may also be `null`.
+4. **Private entries** (`public: false`): `branch`, `hash`, `url`, `machine`, `author` are all `null`, and `t` is truncated to the whole hour.
+   - **File paths** (S17 R09): `files` non-empty ⇒ the entry is `public: true`, `pushed: true` and `source == "github"`. `pushed` alone is not enough: it means "pushed to some remote", which could be a private Gitea. `files` has at most 50 entries, `nFiles` must be an integer not less than the list length; `nFiles` on any entry can only be a non-negative integer or `null`. The gate checks these independently.
+   - **The exporter degrades per commit**: if any path in a commit is not a clean `path`, i.e. it contains a character other than letters, digits, space and `. _ - / + @ , ( ) [ ] # ! $` (e.g. `%`, `&`, backslash, quotes, backtick, `<`, `>`, `:`, `~`, `=`, which the gate might decode or read as a URL or path), or it hits a private name / blocked term / private branch part / private commit hash, or it contains something the gate checks in all values (emails, IPv4, `*.ts.net` / `*.home.arpa` hostnames, keys, well-known directories such as the home directory; things the gate checks only in titles, such as ticket numbers and dotted directory names, do not count), this commit drops `files` and keeps only `nFiles`. The gate serializes the whole snapshot and checks it as a single character stream, so after assembling the public page the exporter must check it the same way once more: when a path joined with the surrounding keys and the next file spells a private name (e.g. `"p"` plus `ixel-forge/…`), only the list of the commits that cause the hit is dropped. A path never causes the whole snapshot to be refused by the gate. This pass checks both the page JSON and the form packed into index.html (`<` written as `\u003c`, U+2028 / U+2029 escaped too), and both check all private names. How many links, file lists, titles and authors were dropped is reported by the exporter as numbers only (the export context's `degraded` and stderr), never by name, so a configuration problem is visible.
+   - **Author**: the exporter keeps `author` only on public entries when the value is in `authors` and hits no private term, otherwise it is `null`. When a public commit's link contains a private term (e.g. the login is a private branch part that was not listed), the link is dropped too.
+5. **Commit titles**: first pass regex redaction (keys, emails, IPs, paths, ticket numbers `[A-Z][A-Z0-9]+-\d+`) and keyword blocking. The `privateTitles` switch in `.local` has two settings: `"prefix-only"` (the default; private commits keep only a prefix like `fix:`; 2026-11-17 user decision) or `"redacted"` (requires explicit configuration; keeps the redacted title). Under the default configuration, the gate also checks that private commit titles keep only the prefix.
+6. **Term-list matching**: the terms in `.local/redact_terms.local.json` and all private names must not appear anywhere in the artifact, including HTML, JS and comments.
+   - **Normalization**: apply NFKC, remove format characters (zero-width space, soft hyphen, etc.), map Cyrillic / Greek homoglyphs to Latin letters, ignore case, then remove every character that is not a letter or digit.
+   - Terms of length 5 or more after normalization, and terms containing non-Latin script: matched as a substring in the whole text normalized the same way, so `FalconLedger`, `falcon_ledger`, `ｆａｌｃｏｎ-ledger` and `falcon/ledger` are all caught.
+   - Shorter terms (such as `app`, `api`): matched as a whole word, to avoid many false positives. During tokenization `_` also counts as a boundary, and camelCase, letter-to-digit and Latin-to-other-script boundaries are also split, so `owl_sync` and `OwlSync` both hit `owl` while `bowling` does not (2026-11-17 orchestrator decision).
+   - The gate also repeatedly decodes HTML entities, `\uXXXX`, `\u{…}`, `\xHH`, CSS escapes, `%` encoding and JS string concatenation until nothing changes, checking every layer.
+   - Exporter: if a title hits a private name, keep only the prefix of the whole title (decode `%` and HTML entities before matching). The exporter also checks titles and public branches against all of the gate's decoding layers (HTML entities, `\uXXXX`, `\u{…}`, `\xHH`, CSS escapes, `\/`, `%` encoding, JS string concatenation, decoded repeatedly, each layer checked): if any layer hits a private name, or the decoded title shows a pattern the gate checks (emails, IPs, URLs, etc.), the title keeps only its prefix and the branch is redacted; what is published is still the original text, decoded only for `%` and HTML entities (backlog A6).
+   - Exporter: when a title itself contains no private name but spells one only when joined with the surrounding JSON (e.g. `docs: note` plus the next key `branch`), or only in index.html's escaped form (`<b12` is `u003cb12` there), or only when decoded and joined with what surrounds it (`docs: note` plus `branch`), only the title that causes the hit keeps its prefix and the other titles are left alone; when the prefix itself still spells a private name (e.g. `perf:` plus `branch`), the whole title is written as `******` (likewise for a private commit's prefix-only title); the count goes in `degraded.titlesJoined` (backlog A5, A6).
+   - Exporter: when a public commit's branch joined with the surrounding JSON spells a private name (e.g. `feat/wild` plus the next key `hash`), only that commit's `branch` is set to `null` and the other commits are left alone; the count goes in `degraded.branchesJoined` (backlog A6).
+   - Exporter: the patterns the gate checks across the whole snapshot (page JSON, both the indented form written by `--out` and the compact escaped form in index.html, plus joined keys and values, at every decoding layer) — emails, IPs, home-directory / drive-letter / `\\host\` paths, `*.ts.net` / `*.home.arpa` hosts, keys, external URLs, protocol-relative addresses — the exporter also has its own copy (copied from the gate, not shared code), and checks each commit's title and branch one by one. When a commit's title or branch forms such a pattern only after serialization (e.g. a `\r\n` in a title written as `\\r\\n` in JSON, which the gate reads as a `\\host\` path; or a `"//host` in a title read as a protocol-relative address), it degrades the same way as above: the title first keeps its prefix, and if that still hits it is written as `******`, and the branch is set to `null`; the counts also go in `degraded.titlesJoined` / `degraded.branchesJoined` (backlog A8).
+   - `.local` can specify the matching mode for an individual term.
+   - **Exemption for branch parts** (R10, 2026-11-19 user decision D4): a distinctive part of a private branch name counts as a private name, with only two exceptions: the part (case-insensitive) is itself a public repo name (b7e5216, kept: removing it would bring back the 11-19 publish stop when no login is listed in the config); or it is listed in `branchFragments` of `public.local.toml`. Each item is split on the same `- / _` as branch names, and all its parts are exempt — e.g. listing `IT-Passport-Learning` exempts `Passport` and `Learning`. A listed word that is also a private repo name, a blocked term, etc. still counts as a private name: the exemption applies only to branch parts. A split part that is a component word of some private name, blocked term, keyword or `privateProjects` is also not exempt: listing `Falcon-Tools` exempts only `tools`, and `falcon` of the private repo `falcon-ledger` is still a private name. The exporter and the gate use the same rule.
+   - **Local check of the page code** (backlog A7): the code in `web/` is also part of the full text, and long terms match as substrings, so an edit to `web/` (e.g. the background art library) may accidentally spell a private name and the gate will then refuse every publication. `scripts/check_web_terms.py` calls the gate's matcher directly (writing no separate copy and sharing no code with the exporter), and with the real term list, real config and a cached private page (`.local/gate/page.private.json`, fetched from the hub with `--refresh`) assembles index.html and its inlined `web/` files the way the bundle does and checks the whole page (it also catches terms spelled by joining a tag name with a file start or end, or by joining two files), with the same rules as the gate: strong terms check the whole page, weak terms check only the parts outside the verbatim inlined code. Data scripts are replaced by placeholders, so a term spelled only by joining with real data is not caught; it also checks only private names, not the gate's other patterns. It outputs only `web/<file>:<line> term #<ordinal>`, and a hit that appears only in the whole page is reported as `web/index.html:?`. When `web/` is staged, the pre-commit hook runs it ([`install-probe.md`](../docs/runbooks/install-probe.md) step 1).
+   - **Where private names come from**: every Text-field value in the private page counts as a private name (names of projects, repos, machines, services, jobs, including `code.repos[].repo`, `code.commits[].repo` and `usageDays[].byProject[].project` from §2.2), unless it is judged public or is on the allowlist; plus private commits' hashes, link hostnames and the distinctive parts of branch names. Free text such as `warnings` is not subject to heuristic extraction: hostnames and other information in free text are blocked by the `redact_terms` list (2026-11-17 orchestrator ruling).
+7. Blocks listed in `hidden` have value `[]` (`byProject` means `today.byProject` and every day's `usageDays[].byProject`; `machines` also clears every day's `usageDays[].byMachine`). `today.hourly` has gone into the public view since 2026-11-27 (user decision, see §2.2).

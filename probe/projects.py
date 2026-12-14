@@ -1,4 +1,4 @@
-"""Map a working directory to a stable project key (CONTRACT §1.1 "项目键").
+"""Map a working directory to a stable project key (CONTRACT §1.1 "Project key").
 
 The cwd itself never leaves this machine; only the key, the repo name and the
 normalized remote are reported.

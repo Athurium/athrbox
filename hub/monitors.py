@@ -1,4 +1,4 @@
-"""Machine and service status (PLAN §1 "机器与服务"): Beszel, Uptime Kuma and a read-only
+"""Machine and service status (PLAN §1 "Machines and services"): Beszel, Uptime Kuma and a read-only
 Docker API (docker-socket-proxy). All read-only; credentials come from env vars.
 
 Each source owns its own table and replaces it completely after a successful run, so things that

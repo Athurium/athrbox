@@ -19,7 +19,7 @@ hidden = ["jobs"]
 keywords = ["project-nightjar", "ACME-42"]
 
 # Public GitHub repos that should still be treated as private (project blacklist):
-# masked name, merged into "私有项目", no hash / branch / link.
+# masked name, merged into "Private project", no hash / branch / link.
 privateProjects = ["dotfiles-sandbox"]
 
 # Machine and account codes besides single capital letters (A–Z).
