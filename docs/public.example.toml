@@ -11,8 +11,8 @@
 privateTitles = "prefix-only"
 
 # Blocks that are not published at all; their value becomes [] (rule 7).
-# Any of: quota, activity, machines, services, runtimes, tailnet, jobs, byProject
-hidden = ["tailnet"]
+# Any of: quota, activity, machines, services, runtimes, jobs, byProject
+hidden = ["jobs"]
 
 # Words removed from every commit title (case, "-", "_", "." and spaces ignored for
 # words of 5+ characters). The gate also rejects the snapshot if one survives.
@@ -49,8 +49,42 @@ branchFragments = ["example-owner"]
 "services[].name" = ["gitea", "status-page"]
 "jobs[].name" = ["nightly-backup"]
 "machines[].label" = []
-"tailnet[].name" = []
 
 # Per-term match modes for the private word list live in .local/redact_terms.local.json,
 # next to the terms themselves, as a separate key (the "terms" array stays plain strings):
 #   {"terms": ["..."], "allow": ["..."], "match": {"ab": "substring", "longword": "word"}}
+
+# ---------------------------------------------------------------------------
+# Publisher driver example — NOT read from this file.
+# These settings live in the publisher's publish/settings.toml on the VM (or in
+# ATHRBOX_PUBLISH_<KEY> environment variables). They choose where the public
+# snapshot is written: GitHub gh-pages (default) or Cloudflare Pages Direct Upload.
+# settings.toml is flat: its keys are top-level (there is no [publish] table);
+# the [publish] header below only groups the example.
+#
+# GitHub driver (the default, existing behaviour):
+# [publish]
+# driver = "github"
+# repo = "example-owner/status-page"
+# cname = "status.example.org"      # required; written as the CNAME file
+# branch = "gh-pages"               # only gh-pages is accepted
+# source = "http://127.0.0.1:8787/page.json"
+# interval = 3600
+# probeStale = 1800
+#
+# Cloudflare Pages Direct Upload driver:
+# [publish]
+# driver = "cloudflare"
+# account_id = "023e105f4ecef8ad9ca31a8372d0c353"
+# project = "athrbox-status"
+# api_token_env = "CLOUDFLARE_TOKEN"   # optional; this is the default
+# source = "http://127.0.0.1:8787/page.json"
+# interval = 3600
+# probeStale = 1800
+#
+# The Cloudflare driver takes its API token from the environment variable named
+# by api_token_env (the entrypoint turns secrets/cloudflare_token into
+# CLOUDFLARE_TOKEN). It does not read a CNAME file and does not use `branch`:
+# custom domains are set in the Cloudflare dashboard, and every run creates a
+# production deployment.
+# See docs/runbooks/publish-cloudflare.md for the operator steps.

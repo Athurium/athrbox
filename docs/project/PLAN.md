@@ -1,7 +1,7 @@
 # AthuriumBox — Plan
 
 > TL;DR：一个"AI 开发驾驶舱"，思路参考 [iamcheyan/svc-dashboard](https://github.com/iamcheyan/svc-dashboard)（清单见 `docs/reference/svc-dashboard-inventory.md`），按自己的环境重写，不 fork。
-> 采集 Claude Code / Codex 用量和额度、代码活动、机器与服务状态。同一份数据出两个视图：**私有在线版**只在 tailnet 内访问，**公开快照**脱敏后发布到 GitHub Pages。
+> 采集 Claude Code / Codex 用量和额度、代码活动、机器与服务状态。同一份数据出两个视图：**私有在线版**由 Pangolin SSO 保护、公网可访问，**公开快照**脱敏后发布到 GitHub Pages 或 Cloudflare Pages。
 > 与参考站唯一的本质区别：数据来自**多台电脑**，由各机的探针推送给部署机汇总。
 > 主要风险：隐私数据漏进公开产物或 git 历史。对策是代码与数据分离、导出时脱敏、发布前闸门、gh-pages 单提交强推。
 
@@ -11,11 +11,11 @@
 
 | 类别 | 数据 | 来源 |
 |---|---|---|
-| AI 用量 | 按请求的 Token、模型、API 等价费用，聚合到天 / 小时 / 项目 / 模型 | 各机探针读 Claude Code、Codex 的本地日志 |
-| AI 额度 | Claude（7 天 / 5 小时）、Codex（5 小时 / 周）、Antigravity（5 小时 / 周）用量百分比与重置时间 | Claude：statusline stdin 的 `rate_limits` 采样（`scripts/statusline-tap.sh`）；Codex：日志里的 `rate_limits`；Antigravity：statusline stdin 的 `quota`（`scripts/agy-statusline-tap.sh`） |
-| Agent 运行时 | CLI 版本、运行中的进程、活跃会话数 | 各机探针 |
+| AI 用量 | 按请求的 Token、模型、API 等价费用，聚合到天 / 小时 / 项目 / 模型 | 各机探针读 Claude Code、Codex、Antigravity、OpenCode 的本地日志与会话库 |
+| AI 额度 | Claude（7 天 / 5 小时）、Codex（5 小时 / 周）、Antigravity（5 小时 / 周）用量百分比与重置时间 | Claude：statusline stdin 的 `rate_limits` 采样（`scripts/statusline-tap.sh`）；Codex：日志里的 `rate_limits`；Antigravity：statusline stdin 的 `quota`（`scripts/agy-statusline-tap.sh`）。OpenCode 不提供额度窗口，按设计没有额度卡片 |
+| Agent 运行时 | CLI 版本、运行中的进程、活跃会话数（Claude Code、Codex、Antigravity、OpenCode） | 各机探针 |
 | 代码活动 | GitHub 贡献热力图与提交、Gitea 提交、无远端的本地仓库提交 | GitHub API、Gitea API、探针扫描 git log |
-| 机器与服务 | 各机 CPU / 内存 / 磁盘 / 在线时长；容器状态；服务在线情况；tailnet 设备在线情况 | Beszel、Uptime Kuma、只读 Docker API、`tailscale status` |
+| 机器与服务 | 各机 CPU / 内存 / 磁盘 / 在线时长；容器状态；服务在线情况 | Beszel、Uptime Kuma、只读 Docker API |
 | 运维任务 | 备份等定时任务最后成功时间 | 日志或状态文件 |
 
 不做：首字延迟（参考站来自它自己的网关，我们不装网关）、写操作类管理功能。
@@ -23,23 +23,23 @@
 ## 2. 架构
 
 ```
-各台电脑                              部署机（Docker）
-┌──────────────┐  HTTPS via tailnet  ┌─────────────────────────────────────┐
-│ probe（Python）│ ───────────────────► │ AthuriumBox：/ingest → sqlite         │
-│ 只出聚合数字    │   每机一个 token     │   汇总器：GitHub / Gitea / Beszel /     │
-└──────────────┘                      │          Kuma / Docker / tailscale     │
-                                      │   私有在线版 ◄── tailscale serve（仅 tailnet）│
-                                      │   导出器 → 脱敏 → 闸门 → gh-pages 强推   │
-                                      │ tailscale sidecar · docker-socket-proxy │
-                                      └─────────────────────────────────────┘
-                                                          │
-                                       GitHub Pages + 自有域名（公开快照，任何人可看）
+各台电脑                                 Coolify 应用主机（不发布宿主机端口）
+┌────────────────┐  HTTPS via Pangolin   ┌──────────────────────────────────────────┐
+│ probe（Python）│  ──────────────────►  │ AthuriumBox：/ingest → sqlite            │
+│ 只出聚合数字   │  link + hub token     │   汇总器：GitHub / Gitea / Beszel /      │
+└────────────────┘                       │          Kuma / Docker                   │
+                                         │   私有在线版 ◄── Pangolin SSO            │
+                                         │   导出器 → 脱敏 → 闸门 → 单提交强推      │
+                                         │ newt 站点连接器 · docker-socket-proxy    │
+                                         └──────────────────────────────────────────┘
+                                                           │
+                                         GitHub Pages 或 Cloudflare Pages（公开快照，任何人可看）
 ```
 
 - **探针**：Python 3.12 标准库，在各台电脑上定时运行。只上报聚合数字，不含对话正文、命令行和绝对路径。
-- **部署机**：docker compose 里起三个容器。`athrBOX` 本体；`tailscale` sidecar，athrBOX 共用它的网络，只有出站连接，宿主机不开端口；`docker-socket-proxy` 只放行列出容器。
-- **私有在线版**：只在 tailnet 内访问，自己的设备只要登录 Tailscale，在外面也能看；不在公网暴露。
-- **公开快照**：参考站的做法——数据内嵌进 HTML，内容没变就不推，gh-pages 每次强推一个单提交（历史里不留旧数据）。
+- **部署机**：Coolify 的应用主机用 docker compose 起四个容器，镜像都从本仓库构建：`athrBOX` 本体、`publisher`（导出并推送公开快照）、`docker-socket-proxy`（只放行列出容器）、`newt`（Pangolin 站点连接器，只有出站连接）。宿主机不开任何端口。Beszel hub 单独部署，hub 用只读账号读取，`[beszel.map]` 把 Beszel 的系统名映射到机器。
+- **私有在线版**：Pangolin（含 Gerbil）经 newt 隧道提供 `hub.<domain>`，由 SSO 保护；因此从公网可达，但要先登录。`ingest.<domain>` 是机器端点，要求 Pangolin 的链接令牌加每机 Bearer token。匿名访问打不开任何页面。
+- **公开快照**：参考站的做法——数据内嵌进 HTML，内容没变就不推。两个发布驱动共用这条循环：默认的 GitHub Pages `gh-pages` 每次强推一个单提交（历史里不留旧数据）；Cloudflare Pages Direct Upload 驱动则创建一次生产部署，自定义域名在 Cloudflare 控制台设置。
 - **前端**：无框架静态页，私有版和公开版共用同一个页面，只换数据。视觉定稿 `design/mockups/c-v6.html`（底色 slate），设计约束见 `design/ASCII_STYLE_NOTES.md`。
 
 ## 3. 隐私规则
@@ -91,14 +91,14 @@
 | S05 | 探针·本地 git 活动 + Agent 运行时 | 与 `git log` 抽查一致 | none |
 | S06 | 收件接口 `/ingest`（每机一个 token） | 本机能推；token 错误时拒绝 | soft |
 | S07 | 汇总器·GitHub + Gitea | 与网页上的数字一致 | none |
-| S08 | 汇总器·Beszel + Kuma + Docker + tailscale | 与各自面板一致 | none |
+| S08 | 汇总器·Beszel + Kuma + Docker | 与各自面板一致 | none |
 | S09 | 新面板设计：c-v7 → c-v8（语义色、徽章）→ c-v9（分组疏密、机器一台一行、动效） | 用户认可 | 完成 |
 | S10a | hub 生成 page/1：从 sqlite 汇总（切日、合并服务、按 hash 去重提交），私有视图由 hub 提供 | 本机真实数据渲染 c-v9 概览无报错，数字与探针 daily 一致 | soft |
 | S10b | 前端正式化 `web/`：5 个页面（概览 / 用量 / 代码 / 机器 / 服务），hash 路由，面板"查看全部"、列表行展开 | 每页截图给用户看 | **hard**（逐页） |
 | S10c | i18n：中文 / 日本語 / English，默认跟随浏览器，可切换，`?lang=`；数据原文不翻译 | 三种语言下每页无缺失文案 | soft |
 | S11 | 导出器：脱敏 + 模糊占位 | 公开产物不含任何真实私有字符串 | soft |
 | S12 | 发布闸门 + 红队样本（含：公开产物不得引用外部字体 / CDN） | 红队样本 100% 拦截 | soft |
-| S13 | 部署机部署（compose + Tailscale sidecar，不开宿主机端口） | tailnet 内可访问，局域网和公网不可访问 | **hard** |
+| S13 | 部署机部署（Coolify 上的 compose + Pangolin 资源，不开宿主机端口） | `hub.<domain>` 经 Pangolin SSO 可访问，匿名访问被拒，宿主机不开放端口 | **hard** |
 | S14 | 其他电脑装探针（按 runbook） | 汇总器收到数据 | **hard** |
 | S15 | 公开发布：gh-pages + 自有域名 | 闸门通过；人工逐块检查 | **hard**：首次推送和改 DNS 前问 |
 | S16 | Retro | `RETROSPECTIVE.md` 三段齐全 | none |
@@ -121,7 +121,7 @@
 
 **已完成**：S01–S09。
 - 探针（`probe/`）：用量已和独立计数器、ccusage 核对一致；额度、本地 git、运行时也已完成。
-- hub（`hub/`）：收件接口、GitHub/Gitea 采集、Beszel/Kuma/Docker/tailscale 采集，独立审阅都已 APPROVE。
+- hub（`hub/`）：收件接口、GitHub/Gitea 采集、Beszel/Kuma/Docker 采集，独立审阅都已 APPROVE。
 - 设计定稿：`design/mockups/c-v9.html`。
 - 测试：`~/.local/bin/python3.12 -m unittest discover -s tests`（34 个）。
 - 隐私：pre-commit 钩子运行 `scripts/privacy_scan.py`。
@@ -132,7 +132,7 @@
 |---|---|---|---|
 | A | S10a：`hub/page.py` 从 sqlite 生成 page/1，hub 提供私有视图；同时为 4 个详情页扩充数据格式（标注 provisional） | 无 | 本机真实数据渲染概览，数字与 `probe daily` 一致 |
 | B | S11 + S12：导出器（白名单重建、模糊占位、关键词屏蔽、服务合并后再打码）+ 发布闸门 + 红队样本；先用 `schema/examples/` 的虚构数据开发 | 只依赖已冻结的契约 | `hub/export.py`、`scripts/verify_public.py`、测试 |
-| C | S13/S14 的准备：docker compose（athrBOX + tailscale sidecar + docker-socket-proxy）、给各台电脑上 agent 用的安装手册（Tailscale、Beszel agent、探针 + 定时） | 无（只写文件，不碰部署机） | `deploy/`、`docs/runbooks/` |
+| C | S13/S14 的准备：docker compose（athrBOX + publisher + docker-socket-proxy + newt 站点连接器）、给各台电脑上 agent 用的安装手册（Pangolin ingest 令牌、Beszel agent、探针 + 定时） | 无（只写文件，不碰部署机） | `deploy/`、`docs/runbooks/` |
 | D | S10b + S10c：5 个页面和 i18n | A 的 page/1 输出 | `web/`，逐页截图给用户确认 |
 
 **硬性约束**：部署机、公司 Gitea 等任何外部改动先问用户；公开仓库仍是 private，改公开前要过闸门、补看剩余截图；writer 和 reviewer 不能是同一个 agent。

@@ -71,7 +71,7 @@ class BundleGateTest(unittest.TestCase):
             "weaker CSP": html.replace("default-src 'none'", "default-src *", 1),
             "CSP not first": html.replace(csp_tag, '<meta charset="utf-8">' + csp_tag, 1),
             "script src": html.replace("</body>", '<script src="x.js"></script></body>', 1),
-            "GB write": html.replace("</body>", "<script>window.GB.tailnet = [];</script></body>", 1),
+            "GB write": html.replace("</body>", "<script>window.GB.notes = [];</script></body>", 1),
             "private name": html.replace("</body>", "<!-- falcon_ledger --></body>", 1),
         }
         for name, text in tampered.items():

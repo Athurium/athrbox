@@ -1,6 +1,7 @@
 # AthuriumBox hub image. Contains only this repository's hub code: no data, no keys, no config.
-# Build context is the repository root (see compose.yaml).
-# Pinned tag; add the @sha256 digest of the tag when deploying (docker buildx imagetools inspect).
+# Built from source on the Coolify app host (Build strategy "Compose", Raw compose file): the build
+# context is the repository root (see deploy/compose.yaml). Pinned base tag; add the @sha256 digest
+# of the tag when rebuilding (docker buildx imagetools inspect python:3.12.8-slim-bookworm).
 FROM python:3.12.8-slim-bookworm
 
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1

@@ -282,8 +282,8 @@
       <div class="ph" style="margin-bottom:8px"><h2 style="font-size:14px">定时任务</h2></div>
       <table class="tb" id="jobs"></table>
       <div class="sep"></div>
-      <div class="ph" style="margin-bottom:8px"><h2 style="font-size:14px">tailnet</h2><span class="r" id="tnN"></span></div>
-      <div id="tailnet"></div>
+      <div class="ph" style="margin-bottom:8px"><h2 style="font-size:14px">网络设备</h2><span class="r" id="tnN"></span></div>
+      <div id="devices"></div>
     </section>
   </div>
 
@@ -525,16 +525,16 @@ $('projects').innerHTML=BP.map(p=>`<tr><td class="n">${repoTag(p.project)}</td><
       <td class="v ${upCls(r.uptimePct24h)}">${r.uptimePct24h==null?'—':r.uptimePct24h.toFixed(1)+'%'}</td><td class="v hide-s">${r.cpuPct==null?'—':r.cpuPct.toFixed(1)+'%'}</td><td class="v">${r.memBytes==null?'—':fb(r.memBytes)}</td></tr>`;}).join('');
 })();
 
-/* ---------- Agent 运行时 / 定时任务 / tailnet ---------- */
+/* ---------- Agent 运行时 / 定时任务 / 网络设备 ---------- */
 $('rtN').textContent=`${RT.reduce((a,r)=>a+r.activeSessions,0)} 活跃 · ${RT.reduce((a,r)=>a+r.processes,0)} 进程`;
 $('runtimes').innerHTML='<tr><th>机器</th><th>Agent</th><th class="v">版本</th><th class="v">进程</th><th class="v">活跃</th></tr>'+
   RT.map(r=>`<tr${r.stale?' style="opacity:.45"':''}><td class="k"><span class="code">${esc(r.machine)}</span></td><td class="n">${agTag(r.agent)}</td><td class="v">${bd('v'+esc(r.version||'?'),'c-dim')}</td><td class="v">${r.processes}</td><td class="v ${r.activeSessions?'c-ok':''}">${r.activeSessions?'<span class="st live" style="width:6px;height:6px;background:var(--ok);margin-right:6px"></span>':''}${r.activeSessions}</td></tr>`).join('');
 $('jobs').innerHTML=(GB.jobs||[]).map(j=>`<tr><td class="n">${T(j.name)}</td><td>${bd(j.ok?'成功':'失败',j.ok?'c-ok':'c-bad',true)}</td><td class="k"><span class="code">${esc(j.machine)}</span></td><td class="v">${j.lastSuccess?ago(j.lastSuccess):'从未成功'}</td></tr>`).join('')||'<tr><td class="k">无</td></tr>';
-if(HIDDEN.has('tailnet')){$('tailnet').innerHTML='<div class="hiddenpn">请看在线版</div>';$('tnN').textContent='';}
+if(HIDDEN.has('devices')){$('devices').innerHTML='<div class="hiddenpn">请看在线版</div>';$('tnN').textContent='';}
 else{
-  const TN=GB.tailnet||[];
+  const TN=GB.devices||[];
   $('tnN').textContent=`${TN.filter(t=>t.online).length} / ${TN.length} 在线`;
-  $('tailnet').innerHTML='<div class="bds">'+TN.map(t=>bd(`${T(t.name)} <span style="opacity:.7">${esc(t.os||'')}</span>`,t.online?'c-ok':'c-dim',true)).join('')+'</div>';
+  $('devices').innerHTML='<div class="bds">'+TN.map(t=>bd(`${T(t.name)} <span style="opacity:.7">${esc(t.os||'')}</span>`,t.online?'c-ok':'c-dim',true)).join('')+'</div>';
 }
 
 /* ---------- 活动 ---------- */

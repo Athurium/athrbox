@@ -1,6 +1,7 @@
 """probe push --every: the resident loop used under launchd KeepAlive (runbook install-probe.md §4)."""
 import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -276,6 +277,65 @@ class PushExitCodeTest(unittest.TestCase):
                     self.assertRaises(SystemExit) as cm:
                 cli.cmd_push(None, cfg, args)
             self.assertEqual(cm.exception.code, want)
+
+
+class PushPangolinHeadersTest(unittest.TestCase):
+    TOKENS = "tok-id-1\ntok-secret-2\n"
+
+    def _push_with(self, cfg, args):
+        import io
+        import urllib.request
+        captured = {}
+
+        def fake_urlopen(req, timeout=None):
+            captured["req"] = req
+            return io.BytesIO(b'{"ok": true}')
+
+        with mock.patch.object(cli, "cmd_scan"), mock.patch.object(cli, "build_report", return_value={}), \
+                mock.patch.object(urllib.request, "urlopen", side_effect=fake_urlopen):
+            with tempfile.TemporaryDirectory() as td:
+                pfile = Path(td) / "pangolin.tokens"
+                pfile.write_text(self.TOKENS, encoding="utf-8")
+                cfg = dict(cfg, pangolin_token_file=str(pfile))
+                cli.cmd_push(None, cfg, args)
+        return captured["req"]
+
+    def test_push_sends_access_token_headers_alongside_bearer(self):
+        args = mock.Mock(days=1, rebaseline=False)
+        cfg = {"hub_token_file": __file__, "hub_url": "https://ingest.example"}
+        req = self._push_with(cfg, args)
+        self.assertEqual(req.get_header("P-access-token-id"), "tok-id-1")
+        self.assertEqual(req.get_header("P-access-token"), "tok-secret-2")
+        self.assertTrue(req.get_header("Authorization").startswith("Bearer "))
+
+    def test_push_without_pangolin_file_sends_only_bearer(self):
+        import urllib.request
+        import io
+        args = mock.Mock(days=1, rebaseline=False)
+        captured = {}
+
+        def fake_urlopen(req, timeout=None):
+            captured["req"] = req
+            return io.BytesIO(b'{"ok": true}')
+
+        cfg = {"hub_token_file": __file__, "hub_url": "https://hub.example"}
+        with mock.patch.object(cli, "cmd_scan"), mock.patch.object(cli, "build_report", return_value={}), \
+                mock.patch.object(urllib.request, "urlopen", side_effect=fake_urlopen):
+            cli.cmd_push(None, cfg, args)
+        self.assertIsNone(captured["req"].get_header("P-access-token-id"))
+        self.assertTrue(captured["req"].get_header("Authorization").startswith("Bearer "))
+
+    def test_malformed_pangolin_file_exits_with_an_error(self):
+        args = mock.Mock(days=1, rebaseline=False)
+        with tempfile.TemporaryDirectory() as td:
+            pfile = Path(td) / "pangolin.tokens"
+            pfile.write_text("only-one-line\n", encoding="utf-8")
+            cfg = {"hub_token_file": __file__, "hub_url": "https://ingest.example",
+                   "pangolin_token_file": str(pfile)}
+            with mock.patch.object(cli, "cmd_scan"), mock.patch.object(cli, "build_report", return_value={}), \
+                    mock.patch("sys.stderr"), self.assertRaises(SystemExit) as cm:
+                cli.cmd_push(None, cfg, args)
+        self.assertIsInstance(cm.exception.code, str)
 
 
 if __name__ == "__main__":

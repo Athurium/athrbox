@@ -4,8 +4,8 @@
 
 **A self-hosted cockpit for AI-assisted development across several computers.**
 
-Claude Code, Codex and Antigravity usage, quotas, code activity and machine health in one page:
-a full private view inside your tailnet, and a sanitized public snapshot anyone can see.
+Claude Code, Codex, Antigravity and OpenCode usage, quotas, code activity and machine health in one page:
+a full private view that is internet-reachable behind Pangolin SSO, and a sanitized public snapshot anyone can see.
 
 [**Live public snapshot →**](https://status.itms.work)
 
@@ -19,12 +19,12 @@ English · [中文](README.zh.md) · [日本語](README.ja.md)
 
 | | Data | Source |
 |---|---|---|
-| **AI usage** | Requests, tokens, cache hits and API-equivalent cost per day, hour, model and project | A probe on each computer reads the local Claude Code, Codex and Antigravity logs |
-| **Quotas** | Claude (7 days / 5 hours), Codex and Antigravity windows, with the subscription plan: used %, reset time, pace | Claude and Antigravity statusline samples, Codex log events |
-| **Agent runtimes** | CLI versions, running processes, active sessions per machine | Probe |
+| **AI usage** | Requests, tokens, cache hits and API-equivalent cost per day, hour, model and project | A probe on each computer reads the local Claude Code, Codex, Antigravity and OpenCode logs and session databases |
+| **Quotas** | Claude (7 days / 5 hours), Codex and Antigravity windows, with the subscription plan: used %, reset time, pace. OpenCode exposes no quota windows, so it has no quota card | Claude and Antigravity statusline samples, Codex log events |
+| **Agent runtimes** | CLI versions, running processes, active sessions per machine, for Claude Code, Codex, Antigravity and OpenCode | Probe |
 | **Code activity** | Contribution heatmap, commit log, weekday and hour-of-day rhythm | GitHub API, Gitea API, local `git log` |
-| **Machines** | CPU, memory, disk, uptime, online state, 24-hour history | [Beszel](https://beszel.dev) agents |
-| **Services** | Containers and monitors, merged per service, with uptime | Uptime Kuma, a read-only Docker API, `tailscale status` |
+| **Machines** | CPU, memory, disk, uptime, online state, 24-hour history | [Beszel](https://beszel.dev) agents on every host, read through a read-only account |
+| **Services** | Containers and monitors, merged per service, with uptime | Uptime Kuma, Beszel, a read-only Docker API |
 
 Five pages (Overview, Usage, Code, Machines, Services), each panel expandable, in English, 中文 and 日本語.
 
@@ -44,27 +44,27 @@ Screenshots are retaken with `scripts/screenshots.sh [base-url]` (default: the p
 ## How it works
 
 ```
- each computer                        deploy host (Docker, no published ports)
-┌───────────────┐  HTTPS over tailnet ┌────────────────────────────────────────────┐
+ each computer                        athr-rp-03 (Coolify, no published ports)
+┌───────────────┐  HTTPS via Pangolin ┌────────────────────────────────────────────┐
 │ probe         │ ──────────────────► │ hub: /ingest → SQLite                       │
-│ aggregates    │   one token each    │      collectors: GitHub · Gitea · Beszel ·  │
-│ only, no text │                     │      Uptime Kuma · Docker · tailscale       │
-└───────────────┘                     │      private view ◄── tailscale serve       │
+│ aggregates    │  link + hub token   │      collectors: GitHub · Gitea · Beszel ·  │
+│ only, no text │                     │      Uptime Kuma · Docker                   │
+└───────────────┘                     │      private view ◄── Pangolin SSO          │
                                       │ publisher: export → redact → gate → push    │
-                                      │ tailscale sidecar · docker-socket-proxy     │
+                                      │ newt site connector · docker-socket-proxy   │
                                       └────────────────────────────────────────────┘
                                                           │ one-commit force push
-                                         GitHub Pages + custom domain (public snapshot)
+                                         GitHub Pages or Cloudflare Pages (public snapshot)
 ```
 
-- **Probe** (`probe/`): Python 3.12 standard library, runs every 15 minutes on each computer (launchd or Task Scheduler). It sends aggregate numbers only: no prompts, no command lines, no absolute paths.
-- **Hub** (`hub/`): one container behind a Tailscale sidecar. It never publishes a host port; the private view is reachable only from your own devices on the tailnet.
-- **Publisher** (`hub/publish.py`): on a schedule (hourly by default; the live site uses the 10-minute minimum) it rebuilds the public page from a field allowlist, runs the publish gate on exactly the files it is about to push, and replaces `gh-pages` with a single parentless commit, so the branch keeps no history of old snapshots.
+- **Probe** (`probe/`): Python 3.12 standard library, runs every 15 minutes on each computer (launchd or Task Scheduler; today the Linux dev box `athr-rp-05`). It reads the local Claude Code, Codex, Antigravity and OpenCode history and git, and sends aggregate numbers only: no prompts, no command lines, no absolute paths. Its config can name a `pangolin_token_file` for the ingest resource's access-token headers.
+- **Hub** (`hub/`): the stack is four containers on the Coolify app host `athr-rp-03` — the hub, the publisher, a read-only Docker socket proxy and the newt site connector. Nothing publishes a host port. The private view is internet-reachable only through the SSO-protected `hub.<domain>` resource that Pangolin (with Gerbil, on `athr-rp-01`) serves over the newt tunnel; `ingest.<domain>` is the separate endpoint for probes.
+- **Publisher** (`hub/publish.py`): on a schedule (hourly by default; the live site uses the 10-minute minimum) it rebuilds the public page from a field allowlist, runs the publish gate (`scripts/verify_public.py`) on exactly the files it is about to push, and skips unchanged content. Two drivers share that loop: the default GitHub Pages `gh-pages` driver replaces the branch with a single parentless commit, so it keeps no history of old snapshots; the Cloudflare Pages Direct Upload driver (`driver = "cloudflare"`, `account_id`, `project`, `api_token_env`) creates a production deployment instead, with the custom domain set in the Cloudflare dashboard.
 - **Page** (`web/`): framework-free static HTML. The private and public views are the same page with different data, inlined into one file.
 
 ## Privacy model
 
-The private view is not redacted and has no login of its own: only your devices, allowed by the tailnet ACL, can reach it. Everything that leaves the tailnet goes through three independent layers:
+The private view is not redacted and has no login of its own: the only way in from the internet is Pangolin's SSO-protected `hub.<domain>` resource, so it is no longer a VPN-only page. `ingest.<domain>` is the machine endpoint: it is not SSO-protected, but every request needs a Pangolin Shareable Link token plus the hub's Bearer machine token, and its Block rules cover `/`, `/page.json` and `/healthz`. Everything that leaves the private side goes through three independent layers:
 
 1. **Export** (`hub/export.py`): the public page is rebuilt from `schema/public_fields.json`, never trimmed from the private one. Private repositories, projects, services and devices become same-length placeholders before any styling; CSS blur is never treated as a privacy boundary. Commit titles lose secrets, e-mail addresses, IPs, paths and every private name.
 2. **Publish gate** (`scripts/verify_public.py`): an independent checker with its own rules compares the output with the real private names, then scans for addresses, keys and outside resources. Any hit rejects the publish; its messages show ordinals, never the values. Red-team samples in `tests/redteam/` must all be blocked.
@@ -74,14 +74,15 @@ The private view is not redacted and has no login of its own: only your devices,
 
 | Step | Guide |
 |---|---|
-| Hub on a Docker host, behind Tailscale | [`deploy/README.md`](deploy/README.md), [`docs/runbooks/deploy-hub.md`](docs/runbooks/deploy-hub.md) |
-| Tailscale on each computer | [`docs/runbooks/install-tailscale.md`](docs/runbooks/install-tailscale.md) |
-| Probe and its schedule | [`docs/runbooks/install-probe.md`](docs/runbooks/install-probe.md) |
+| Hub on a Coolify host, behind Pangolin | [`deploy/README.md`](deploy/README.md), [`docs/runbooks/deploy-hub.md`](docs/runbooks/deploy-hub.md) |
+| Pangolin site, newt connector and the two public resources | [`docs/runbooks/install-pangolin-newt.md`](docs/runbooks/install-pangolin-newt.md) |
+| Probe and its schedule (today: `athr-rp-05`) | [`docs/runbooks/install-probe.md`](docs/runbooks/install-probe.md) |
 | Beszel agent for machine stats | [`docs/runbooks/install-beszel-agent.md`](docs/runbooks/install-beszel-agent.md) |
 | Public snapshot settings | [`docs/public.example.toml`](docs/public.example.toml) |
-| Publisher (token, repo, domain, schedule) | [`hub/publish.py`](hub/publish.py) (module docstring), [`deploy/compose.yaml`](deploy/compose.yaml) |
+| Cloudflare Pages Direct Upload | [`docs/runbooks/publish-cloudflare.md`](docs/runbooks/publish-cloudflare.md) |
+| Publisher (driver, token, repo, domain, schedule) | [`hub/publish.py`](hub/publish.py) (module docstring), [`deploy/compose.yaml`](deploy/compose.yaml) |
 
-Requirements: Python 3.12 (standard library only), Docker Compose on the deploy host, a Tailscale account. GitHub, Gitea, Beszel and Uptime Kuma are optional data sources.
+Requirements: Python 3.12 (standard library only), Docker Compose on the deploy host (Coolify), and a Pangolin instance with a public domain. GitHub, Gitea, Beszel and Uptime Kuma are optional data sources; Cloudflare Pages is an optional publisher target.
 
 ```sh
 python3 -m probe --config ~/.athrBOX/probe.toml push       # on each computer, after install-probe.md

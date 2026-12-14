@@ -3,6 +3,7 @@ import base64
 import contextlib
 import io
 import json
+import re
 import shutil
 import tempfile
 import threading
@@ -12,7 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
-from hub import publish
+from hub import blake3_py, publish
 
 ROOT = Path(__file__).resolve().parent.parent
 RT = ROOT / "tests" / "redteam" / "context"
@@ -428,7 +429,310 @@ class ProbeStaleTest(unittest.TestCase):
 
 
 
+class Blake3VectorsTest(unittest.TestCase):
+    """Official BLAKE3 test vectors (https://github.com/BLAKE3-team/BLAKE3), embedded subset."""
+    KEY = b"whats the Elvish word for friend"
+    CONTEXT = "BLAKE3 2019-12-27 16:29:52 test vectors context"
+
+    @staticmethod
+    def payload(n):
+        return bytes(i % 251 for i in range(n))
+
+    def test_regular_vectors(self):
+        vectors = [
+            (0, "af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262"),
+            (1, "2d3adedff11b61f14c886e35afa036736dcd87a74d27b5c1510225d0f592e213"),
+            (63, "e9bc37a594daad83be9470df7f7b3798297c3d834ce80ba85d6e207627b7db7b"),
+            (1024, "42214739f095a406f3fc83deb889744ac00df831c10daa55189b5d121c855af7"),
+            (1025, "d00278ae47eb27b34faecf67b4fe263f82d5412916c1ffd97c8cb7fb814b8444"),
+            (2048, "e776b6028c7cd22a4d0ba182a8bf62205d2ef576467e838ed6f2529b85fba24a"),
+            (102400, "bc3e3d41a1146b069abffad3c0d44860cf664390afce4d9661f7902e7943e085"),
+        ]
+        for n, expected in vectors:
+            with self.subTest(n=n):
+                self.assertEqual(blake3_py.blake3(self.payload(n)).hex(), expected)
+
+    def test_keyed_and_derive_key_vectors(self):
+        data = self.payload(2048)
+        self.assertEqual(blake3_py.blake3(data, key=self.KEY).hex(),
+                         "879cf1fa2ea0e79126cb1063617a05b6ad9d0b696d0d757cf053439f60a99dd1")
+        self.assertEqual(blake3_py.blake3(data, derive_key_context=self.CONTEXT).hex(),
+                         "7b2945cb4fef70885cc5d78a87bf6f6207dd901ff239201351ffac04e1088a23")
+
+    def test_mode_arguments_are_exclusive(self):
+        with self.assertRaises(ValueError):
+            blake3_py.blake3(b"x", key=self.KEY, derive_key_context=self.CONTEXT)
+        with self.assertRaises(ValueError):
+            blake3_py.blake3(b"x", key=b"short")
+
+
+class CloudflareHashTest(unittest.TestCase):
+    def test_format_is_blake3_of_base64_plus_extension_truncated_to_32_hex(self):
+        data = b"<html>fixture</html>"
+        expected = blake3_py.blake3(base64.b64encode(data) + b"html").hex()[:32]
+        self.assertEqual(publish.cloudflare_hash("index.html", data), expected)
+        self.assertEqual(len(expected), 32)
+        self.assertRegex(expected, r"^[0-9a-f]{32}$")
+
+    def test_extension_and_bytes_both_matter(self):
+        a = publish.cloudflare_hash("index.html", b"same")
+        self.assertNotEqual(a, publish.cloudflare_hash("index.txt", b"same"))
+        self.assertNotEqual(a, publish.cloudflare_hash("index.html", b"other"))
+
+    def test_upload_buckets_respect_the_limits(self):
+        items = [{"key": str(i), "value": ""} for i in range(publish.CF_MAX_FILES + 1)]
+        sizes = [len(b) for b in publish._buckets(items)]
+        self.assertEqual(sizes, [publish.CF_MAX_FILES, 1])
+        with mock.patch.object(publish, "CF_MAX_BYTES", 100):
+            buckets = list(publish._buckets([{"key": str(i), "value": "x" * 20} for i in range(5)]))
+        self.assertGreater(len(buckets), 1)
+        self.assertEqual(sum(len(b) for b in buckets), 5)
+
+
+class DriverSettingsTest(unittest.TestCase):
+    def test_github_is_the_default(self):
+        self.assertEqual(publish.validate_settings({"repo": "o/r", "cname": "x.example.org"}), "github")
+
+    def test_github_still_requires_repo_cname_and_gh_pages(self):
+        for cfg in ({}, {"repo": "o/r"}, {"repo": "o/r", "cname": "x", "branch": "main"}):
+            with self.subTest(cfg=cfg), self.assertRaises(publish.PublishError):
+                publish.validate_settings(cfg)
+
+    def test_cloudflare_requires_account_and_project(self):
+        self.assertEqual(publish.validate_settings({"driver": "cloudflare", "account_id": "a", "project": "p"}),
+                         "cloudflare")
+        for cfg in ({"driver": "cloudflare"},
+                    {"driver": "cloudflare", "account_id": "a"},
+                    {"driver": "cloudflare", "project": "p"},
+                    {"driver": "cloudflare", "account_id": "a/b", "project": "p"},
+                    {"driver": "cloudflare", "account_id": "a", "project": "p", "api_token_env": "1BAD"}):
+            with self.subTest(cfg=cfg), self.assertRaises(publish.PublishError):
+                publish.validate_settings(cfg)
+
+    def test_cloudflare_does_not_need_cname_and_unknown_drivers_are_refused(self):
+        self.assertEqual(publish.validate_settings({"driver": "cloudflare", "account_id": "a", "project": "p",
+                                                    "cname": "ignored.example.org"}), "cloudflare")
+        with self.assertRaises(publish.PublishError):
+            publish.validate_settings({"driver": "gitlab"})
+
+    def test_settings_env_overrides_select_the_driver(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        env = {"ATHRBOX_PUBLISH_DIR": tmp.name, "ATHRBOX_PUBLISH_DRIVER": "cloudflare",
+               "ATHRBOX_PUBLISH_ACCOUNT_ID": "acc", "ATHRBOX_PUBLISH_PROJECT": "proj",
+               "ATHRBOX_PUBLISH_API_TOKEN_ENV": "CF_TOKEN"}
+        _, cfg = publish.settings(env)
+        self.assertEqual((cfg["driver"], cfg["account_id"], cfg["project"], cfg["api_token_env"]),
+                         ("cloudflare", "acc", "proj", "CF_TOKEN"))
+
+
+class FakeCloudflare:
+    """In-memory Cloudflare Pages Direct Upload endpoints, plus the hub's page.json."""
+    def __init__(self):
+        self.requests = []            # (method, path, Authorization, raw body)
+        self.uploads = []             # parsed /pages/assets/upload arrays
+        self.upserts = []             # parsed /pages/assets/upsert-hashes objects
+        self.deployments = []         # (content-type, raw multipart body)
+        self.have = set()             # hashes the stub already stores
+        self.jwt = "short-lived-jwt"
+        self.fail_deploy = False
+
+
+def make_cf_handler(cf, page):
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def _send(self, code, obj=None):
+            body = b"" if obj is None else json.dumps(obj).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _raw(self):
+            return self.rfile.read(int(self.headers.get("Content-Length") or 0))
+
+        def _record(self, method):
+            raw = self._raw() if method == "POST" else b""
+            cf.requests.append((method, self.path, self.headers.get("Authorization", ""), raw))
+            return raw
+
+        def do_GET(self):
+            self._record("GET")
+            if self.path == "/page.json":
+                return self._send(200, page)
+            if self.path == "/accounts/acc/pages/projects/proj/upload-token":
+                return self._send(200, {"success": True, "result": {"jwt": cf.jwt}})
+            return self._send(404)
+
+        def do_POST(self):
+            raw = self._record("POST")
+            if self.path == "/pages/assets/check-missing":
+                body = json.loads(raw)
+                missing = [h for h in body["hashes"] if h not in cf.have]
+                return self._send(200, {"success": True, "result": missing})
+            if self.path == "/pages/assets/upload":
+                bucket = json.loads(raw)
+                cf.uploads.append(bucket)
+                cf.have.update(item["key"] for item in bucket)
+                return self._send(200, {"success": True, "result": None})
+            if self.path == "/pages/assets/upsert-hashes":
+                cf.upserts.append(json.loads(raw))
+                return self._send(200, {"success": True, "result": None})
+            if self.path == "/accounts/acc/pages/projects/proj/deployments":
+                if cf.fail_deploy:
+                    return self._send(500)
+                cf.deployments.append((self.headers.get("Content-Type", ""), raw))
+                return self._send(200, {"success": True, "result": {"url": "https://proj.pages.dev"}})
+            return self._send(404)
+    return H
+
+
+def multipart_fields(content_type, body):
+    boundary = content_type.split("boundary=", 1)[1].encode()
+    out = {}
+    for part in body.split(b"--" + boundary):
+        part = part.strip(b"\r\n")
+        if not part or part == b"--":
+            continue
+        head, _, value = part.partition(b"\r\n\r\n")
+        name = re.search(rb'name="([^"]+)"', head).group(1).decode()
+        out[name] = value.rstrip(b"\r\n")
+    return out
+
+
+class CloudflarePublishTest(unittest.TestCase):
+    def setUp(self):
+        self.cf = FakeCloudflare()
+        self.srv = ThreadingHTTPServer(("127.0.0.1", 0), make_cf_handler(self.cf, PRIVATE))
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.base = f"http://127.0.0.1:{self.srv.server_address[1]}"
+        self.tmp = tempfile.TemporaryDirectory()
+        self.d = Path(self.tmp.name)
+        shutil.copy(RT / "terms.json", self.d / "terms.json")
+        shutil.copy(RT / "public.toml", self.d / "public.toml")
+        self.env = {"ATHRBOX_PUBLISH_DIR": str(self.d), "ATHRBOX_PUBLISH_DRIVER": "cloudflare",
+                    "ATHRBOX_PUBLISH_ACCOUNT_ID": "acc", "ATHRBOX_PUBLISH_PROJECT": "proj",
+                    "CLOUDFLARE_TOKEN": "account-token", "ATHRBOX_PUBLISH_SOURCE": self.base + "/page.json"}
+
+    def tearDown(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+        self.tmp.cleanup()
+
+    def run_once(self, env=None):
+        return publish.run_once(env or self.env, api=self.base)
+
+    def paths(self):
+        return [(m, p) for m, p, _, _ in self.cf.requests]
+
+    def test_direct_upload_flow_order_auth_manifest_and_payload(self):
+        self.assertEqual(self.run_once(), "published")
+        self.assertEqual(self.paths(), [
+            ("GET", "/page.json"),
+            ("GET", "/accounts/acc/pages/projects/proj/upload-token"),
+            ("POST", "/pages/assets/check-missing"),
+            ("POST", "/pages/assets/upload"),
+            ("POST", "/pages/assets/upsert-hashes"),
+            ("POST", "/accounts/acc/pages/projects/proj/deployments"),
+        ])
+        auth = {}
+        for method, path, authorization, _ in self.cf.requests:
+            if path != "/page.json":
+                auth[(method, path)] = authorization
+        self.assertEqual(auth[("GET", "/accounts/acc/pages/projects/proj/upload-token")],
+                         "Bearer account-token")
+        for path in ("/pages/assets/check-missing", "/pages/assets/upload", "/pages/assets/upsert-hashes"):
+            self.assertEqual(auth[("POST", path)], f"Bearer {self.cf.jwt}")       # JWT, not the account token
+        self.assertEqual(auth[("POST", "/accounts/acc/pages/projects/proj/deployments")],
+                         "Bearer account-token")
+
+        raw_index = base64.b64decode(self.cf.uploads[0][0]["value"])
+        self.assertIn(b"<html", raw_index[:500].lower())
+        digest = publish.cloudflare_hash("index.html", raw_index)
+        self.assertEqual(self.cf.uploads[0][0]["key"], digest)
+        self.assertEqual(self.cf.uploads[0][0]["metadata"], {"contentType": "text/html"})
+        self.assertIs(self.cf.uploads[0][0]["base64"], True)
+        self.assertEqual(json.loads(self.cf.requests[2][3]), {"hashes": [digest]})
+        self.assertEqual(self.cf.upserts, [{"hashes": [digest]}])
+
+        content_type, body = self.cf.deployments[0]
+        self.assertTrue(content_type.startswith("multipart/form-data; boundary="))
+        fields = multipart_fields(content_type, body)
+        self.assertEqual(json.loads(fields["manifest"]), {"/index.html": digest})
+        self.assertNotIn("branch", fields)                                        # production deployment
+        self.assertIn(PRIVATE["generatedAt"].encode(), fields["commit_message"])
+        self.assertEqual(len(fields["commit_hash"]), 64)
+
+        state = json.loads((self.d / publish.CF_MANIFEST_STATE).read_text(encoding="utf-8"))
+        self.assertEqual(state, {"/index.html": digest})
+
+    def test_unchanged_manifest_skips_every_cloudflare_call(self):
+        self.assertEqual(self.run_once(), "published")
+        before = len(self.cf.requests)
+        self.assertEqual(self.run_once(), "unchanged")
+        self.assertEqual(len(self.cf.requests), before + 1)                       # only page.json
+        self.assertEqual(self.cf.requests[-1][1], "/page.json")
+        self.assertEqual(len(self.cf.uploads), 1)
+
+    def test_gate_rejection_happens_before_any_cloudflare_call(self):
+        terms = json.loads((RT / "terms.json").read_text(encoding="utf-8"))
+        leaked = terms["terms"][0]
+        with mock.patch.object(publish, "bundle", lambda pub: f"<html>{leaked}</html>"):
+            with self.assertRaises(publish.PublishError):
+                self.run_once()
+        self.assertEqual(self.paths(), [("GET", "/page.json")])
+        self.assertEqual(self.cf.uploads, [])
+
+    def test_disabled_without_the_token_env_variable_touches_nothing(self):
+        env = {k: v for k, v in self.env.items() if k != "CLOUDFLARE_TOKEN"}
+        self.assertEqual(self.run_once(env), "disabled")
+        self.assertEqual(self.cf.requests, [])
+
+    def test_api_token_env_setting_is_honored(self):
+        (self.d / "settings.toml").write_text(
+            'driver = "cloudflare"\naccount_id = "acc"\nproject = "proj"\n'
+            'api_token_env = "CF_TOKEN"\nsource = "%s/page.json"\n' % self.base, encoding="utf-8")
+        env = {"ATHRBOX_PUBLISH_DIR": str(self.d), "CF_TOKEN": "account-token",
+               "CLOUDFLARE_TOKEN": "wrong-token"}
+        self.assertEqual(self.run_once(env), "published")
+        self.assertEqual(self.cf.requests[1][2], "Bearer account-token")
+        self.assertNotIn("wrong-token", repr(self.cf.requests))
+
+    def test_failed_deployment_leaves_no_state_so_the_next_run_retries(self):
+        self.cf.fail_deploy = True
+        with self.assertRaises(publish.PublishError):
+            self.run_once()
+        self.assertFalse((self.d / publish.CF_MANIFEST_STATE).exists())
+        self.cf.fail_deploy = False
+        self.assertEqual(self.run_once(), "published")
+
+    def test_check_missing_skips_hashes_already_uploaded(self):
+        self.run_once()
+        first = self.cf.uploads[0][0]["key"]
+        before = len(self.cf.requests)
+        (self.d / publish.CF_MANIFEST_STATE).unlink()                             # simulate a lost state file
+        self.assertEqual(self.run_once(), "published")
+        later = [r for r in self.cf.requests[before:] if r[1] == "/pages/assets/check-missing"]
+        self.assertEqual(len(later), 1)
+        self.assertEqual(json.loads(later[0][3]), {"hashes": [first]})             # asked about the same hash
+        self.assertEqual(len(self.cf.uploads), 1)                                 # but did not upload it again
+        self.assertEqual(len(self.cf.deployments), 2)                             # the deployment still happened
+
+    def test_gate_rejection_after_a_publish_does_not_destroy_the_state(self):
+        self.run_once()
+        state = json.loads((self.d / publish.CF_MANIFEST_STATE).read_text(encoding="utf-8"))
+        terms = json.loads((RT / "terms.json").read_text(encoding="utf-8"))
+        with mock.patch.object(publish, "bundle", lambda pub: f"<html>{terms['terms'][0]}</html>"):
+            with self.assertRaises(publish.PublishError):
+                self.run_once()
+        self.assertEqual(json.loads((self.d / publish.CF_MANIFEST_STATE).read_text(encoding="utf-8")), state)
+
+
 class CheckConfigTest(unittest.TestCase):
+
     """--check-config, as scripts/sync_publish.sh --apply runs it in the publisher container."""
     def run_check(self, name, data):
         import subprocess
@@ -440,8 +744,14 @@ class CheckConfigTest(unittest.TestCase):
         for name, data, line, rc in [("public.toml", b'keywords = ["k"]\n', b"ok", 0),
                                      ("public.toml", b"zz = 1\nyy = 2\n", b"unknown keys: 2", 1),
                                      ("terms.json", b'{"terms": ["x"]}', b"ok", 0),
+                                     ("terms.json", b"\xff\xfe", b"rejected", 1),
                                      ("public.toml", b"\xff\xfe not utf-8", b"rejected", 1),
-                                     ("terms.json", b"\xff\xfe", b"rejected", 1)]:
+                                     ("settings.toml", b'driver = "github"\nrepo = "o/r"\ncname = "x"\n', b"ok", 0),
+                                     ("settings.toml", b'driver = "cloudflare"\naccount_id = "a"\nproject = "p"\n',
+                                      b"ok", 0),
+                                     ("settings.toml", b'driver = "cloudflare"\n', b"rejected", 1),
+                                     ("settings.toml", b'driver = "gitlab"\n', b"rejected", 1),
+                                     ("settings.toml", b"zz = 1\nyy = 2\n", b"unknown keys: 2", 1)]:
             with self.subTest(name=name, data=data):
                 r = self.run_check(name, data)
                 self.assertEqual((r.stdout.strip(), r.returncode), (line, rc))

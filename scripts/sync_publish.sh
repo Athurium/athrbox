@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
-# Sync the public-snapshot config from the dev clone's .local/ to the deploy VM.
-# Usage: ATHRBOX_VM_EXEC='<command prefix that runs a command on the VM>' scripts/sync_publish.sh [--show-diff] [--apply]
+# Sync the public-snapshot config from the dev clone's .local/ to the deploy host.
+# Usage: ATHRBOX_VM_EXEC='<command prefix that runs a command on the host>' scripts/sync_publish.sh [--show-diff] [--apply]
 # Default is a dry run that prints "same" / "differs (N lines)" per file and never prints contents.
+# On the Coolify setup the host is athr-rp-03:
+#   ATHRBOX_VM_EXEC='ssh root@athr-rp-03' scripts/sync_publish.sh --apply
+#   -> ssh root@athr-rp-03 docker exec -i athrBOX-publisher python -m hub.publish --check-config <file>
+#   -> ssh root@athr-rp-03 sudo install -o root -g 10002 -m 0640 ... /opt/athrBOX/publish/<file>
 set -euo pipefail
 
 usage() { echo "usage: ATHRBOX_VM_EXEC='<command prefix>' $0 [--show-diff] [--apply]" >&2; exit 2; }

@@ -1,5 +1,5 @@
-"""HTTP server. Binds to 127.0.0.1 by default; on the deploy machine `tailscale serve`
-in the sidecar container is the only way in (PLAN §2)."""
+"""HTTP server. Binds to 127.0.0.1 by default; on the deploy machine the reverse proxy (Pangolin /
+Newt) is the only way in (PLAN §2)."""
 import hashlib
 import hmac
 import json
@@ -26,7 +26,7 @@ def serve_hosts(cfg):
     would allow single characters as Host names."""
     hosts = ((cfg or {}).get("serve") or {}).get("hosts", [])
     if not isinstance(hosts, list) or not all(isinstance(h, str) and h.strip() for h in hosts):
-        raise ValueError('[serve] hosts must be a list of names, e.g. hosts = ["athrbox.<tailnet>.ts.net"]')
+        raise ValueError('[serve] hosts must be a list of names, e.g. hosts = ["hub.<domain>"]')
     return {h.strip().lower() for h in hosts}
 
 
@@ -57,7 +57,7 @@ class Hub:
         self.cfg = cfg
         self.lock = threading.Lock()
         # Host names the private view answers to (DNS rebinding): loopback plus [serve] hosts,
-        # e.g. the tailnet name that `tailscale serve` forwards with.
+        # e.g. the public host name the reverse proxy forwards with.
         self.hosts = LOOPBACK | serve_hosts(cfg)
 
     def host_ok(self, header):
@@ -108,7 +108,7 @@ def make_handler(hub):
                 self.end_headers()
                 return
             if path in ("/", "/index.html", "/page.json") and hub.cfg is not None:
-                # The private view (PLAN §2): reachable only where the hub listens (loopback / tailnet),
+                # The private view (PLAN §2): reachable only where the hub listens (loopback / proxy),
                 # and only under a known Host name, so a rebinding DNS name cannot read it.
                 # /ingest needs no such check: it takes a bearer token, never a cookie or ambient auth.
                 if not hub.host_ok(self.headers.get("Host")):

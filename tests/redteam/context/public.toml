@@ -1,6 +1,6 @@
 # Fabricated public settings for the red-team samples (format: docs/public.example.toml).
 privateTitles = "redacted"
-hidden = ["tailnet"]
+hidden = ["jobs"]
 keywords = ["project-nightjar"]
 githubOwners = ["example-owner"]
 # S17 R09 / R10: the login shown as commit author, and branch parts that may be public.

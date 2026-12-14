@@ -22,7 +22,7 @@ _spec.loader.exec_module(vp)
 
 # Private names of the example page (fabricated), plus the test word list.
 PRIVATE = ["falcon-ledger", "orchid-batch", "studio-dev", "client-laptop", "home-server", "garage-mbp",
-           "report-worker", "billing-api", "metrics-hub", "pocket-phone", "gitea.example.org", "77c0d1e", "e1f2a3b"]
+           "report-worker", "billing-api", "metrics-hub", "gitea.example.org", "77c0d1e", "e1f2a3b"]
 
 
 def write_cfg(d, text):
@@ -31,7 +31,8 @@ def write_cfg(d, text):
     return ex.load_config(p)
 
 
-CFG_TEXT = (RT / "public.toml").read_text(encoding="utf-8") + '"jobs[].name" = ["nightly-backup"]\n'
+CFG_TEXT = ((RT / "public.toml").read_text(encoding="utf-8").replace('hidden = ["jobs"]\n', "hidden = []\n")
+            + '"jobs[].name" = ["nightly-backup"]\n')     # the red-team config hides jobs for its rule-7 samples
 UNLISTED = CFG_TEXT.replace('branchFragments = ["example-owner"]\n', "")         # R10: no branch part listed
 assert UNLISTED != CFG_TEXT
 
@@ -139,7 +140,6 @@ class ExportTest(unittest.TestCase):
         self.assertEqual(names, {"gitea", "status-page", "<m>"})
         self.assertTrue(all(m["label"] == {"masked": True} for m in pub["machines"]))
         self.assertEqual(pub["jobs"][0]["name"], "nightly-backup")
-        self.assertEqual(pub["tailnet"], [])                    # hidden in the fixture config
 
     def test_missing_config_is_an_error_and_no_config_is_strictest(self):
         with self.assertRaises(ex.ExportError):
@@ -386,17 +386,17 @@ class ExportTest(unittest.TestCase):
         row = {"requests": 1, "sessions": 1, "unpricedRequests": 0, "costUsd": 0.5}
         self.page["usageDays"] = [{"date": "2026-11-17", "byProject": [dict(row, project="sdtm-pedia", public=True)],
                                    "byMachine": [dict(row, machine="A")]}]
-        cfgm = write_cfg(self.tmp.name, CFG_TEXT.replace('hidden = ["tailnet"]', 'hidden = ["tailnet", "machines"]'))
+        cfgm = write_cfg(self.tmp.name, CFG_TEXT.replace('hidden = []', 'hidden = ["machines"]'))
         pubm, _ = self.run_export(cfg=cfgm)
         self.assertEqual((pubm["machines"], pubm["usageDays"][0]["byMachine"]), ([], []))
         self.assertEqual(len(pubm["usageDays"][0]["byProject"]), 1)
-        cfg = write_cfg(self.tmp.name, CFG_TEXT.replace('hidden = ["tailnet"]', 'hidden = ["tailnet", "byProject", "jobs"]'))
+        cfg = write_cfg(self.tmp.name, CFG_TEXT.replace('hidden = []', 'hidden = ["byProject", "jobs"]'))
         pub, ctx = self.run_export(cfg=cfg)
         self.assertEqual([q["account"] for q in pub["quota"]], ["K", "L", "L"])
         self.assertEqual(pub["today"]["byModel"][-1]["model"], "other")
-        self.assertEqual((pub["today"]["byProject"], pub["jobs"], pub["tailnet"]), ([], [], []))
+        self.assertEqual((pub["today"]["byProject"], pub["jobs"]), ([], []))
         self.assertEqual((pub["usageDays"][0]["byProject"], len(pub["usageDays"][0]["byMachine"])), ([], 1))
-        self.assertEqual(pub["hidden"], ["byProject", "jobs", "tailnet"])
+        self.assertEqual(pub["hidden"], ["byProject", "jobs"])
         self.assertEqual(self.gate(pub, ctx), [])
 
     # --- lane A inputs: nullable fields, provisional blocks, local commits ----------------------
@@ -406,7 +406,6 @@ class ExportTest(unittest.TestCase):
         p["machines"][0].update(role=None, os=None)
         p["machines"][0]["history"][0]["diskPct"] = 40.0
         p["runtimes"][0]["version"] = None
-        p["tailnet"][0]["lastSeen"] = None
         p["services"][0]["machine"] = None
         p["quota"].append(dict(p["quota"][0], account="a_1f2e3d4c"))         # no code configured: hash
         tk = {"input": 5, "output": 4, "cacheRead": 3, "cacheWrite": 2, "reasoning": 1}
@@ -425,13 +424,12 @@ class ExportTest(unittest.TestCase):
                                             "unpricedRequests": 0, "tokens": tk, "costUsd": 0.1}]}],
                  code={"repos": []}, warnings=["probe B is late"])
         p["contributions"]["githubOfficialTotal"] = 7000
-        cfg = ex.load_config(None)                                     # strictest; tailnet not hidden
+        cfg = ex.load_config(None)                                     # strictest; nothing hidden
         pub, ctx = self.run_export(cfg=cfg)
         m = pub["machines"][0]
         self.assertEqual((m["role"], m["os"]), (None, None))
         self.assertEqual(m["history"][0]["diskPct"], 40.0)                 # public since 2026-11-27
         self.assertIsNone(pub["runtimes"][0]["version"])
-        self.assertIsNone(pub["tailnet"][0]["lastSeen"])
         self.assertIsNone(pub["services"][0]["machine"])
         self.assertEqual([q["account"] for q in pub["quota"]], ["K", "L", "L"])
         for k in ("code", "warnings"):
@@ -533,7 +531,7 @@ class ExportTest(unittest.TestCase):
         # Review of A3: only a PUBLIC code is exempt. A private host name used as id and label, with
         # the machine block hidden, must still be scrubbed from titles and caught by the gate.
         cfg = write_cfg(self.tmp.name, CFG_TEXT.replace("example-owner", "hakupao")
-                        .replace('hidden = ["tailnet"]', 'hidden = ["tailnet", "machines", "runtimes", "jobs"]'))
+                        .replace('hidden = []', 'hidden = ["machines", "runtimes", "jobs"]'))
         m = next(m for m in self.page["machines"] if m["id"] == "V")
         m["id"] = m["label"] = "secret-host"
         self.page["activity"][0]["title"] = "fix: deploy to secret-host"
@@ -1100,7 +1098,7 @@ class ExportTest(unittest.TestCase):
 
     def test_bad_config_raises(self):
         for text in ('privateTitles = "none"\n', 'hidden = ["everything"]\n', '[allow]\n"today.requests" = ["1"]\n',
-                     'hiden = ["tailnet"]\n', 'not toml ['):
+                     'hiden = ["jobs"]\n', 'not toml ['):
             with self.subTest(text), self.assertRaises(ex.ExportError):
                 write_cfg(self.tmp.name, text)
 

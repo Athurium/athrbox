@@ -1,8 +1,8 @@
 # Install the probe and its schedule
 
-Machines: A (macOS) and B (Windows). The probe reads local Claude Code / Codex / Antigravity logs and git history, builds an aggregate report (numbers and opaque project ids, no prompts or code), and POSTs it to the hub over the tailnet.
+Machines: the probe runs on the dev box `athr-rp-05` (Linux) for now. The probe reads local Claude Code / Codex / Antigravity / OpenCode logs and git history, builds an aggregate report (numbers and opaque project ids, no prompts or code), and POSTs it to the hub through the Pangolin-exposed ingest resource.
 
-Prerequisites: [install-tailscale.md](install-tailscale.md) done and the hub deployed ([deploy-hub.md](deploy-hub.md)). Python 3.12 (standard library only; no `pip install`).
+Prerequisites: the hub deployed on `athr-rp-03` ([deploy-hub.md](deploy-hub.md)) and its Pangolin resources live ([install-pangolin-newt.md](install-pangolin-newt.md)). Python 3.12 (standard library only; no `pip install`).
 
 Which projects and repositories this machine reports is the user's call, project by project (private repositories included or not). **ASK THE USER FIRST** which directories go into `git_roots` and which agent log roots to read.
 
@@ -43,7 +43,7 @@ chmod +x .git/hooks/pre-commit
 
 Windows (Git Bash; the hook runs under Git for Windows' shell): same content, with `py=python` instead of `py=python3` if `python3` is not on the PATH.
 
-When a commit touches `web/`, the hook also runs `scripts/check_web.py` and `scripts/check_web_terms.py` on the staged `web/` files; the second is the publish gate's own word matcher with the real word list, so an edit that would make the gate refuse every publish is caught at commit time (backlog A7). It reads the private page cached at `.local/gate/page.private.json` for the derived names (repository names, commit ids, branch parts); the hook refreshes it when the hub answers within 3 s and otherwise uses the cache; refresh it by hand from a tailnet device with `python3 scripts/check_web_terms.py --refresh` (source: `--source`, else `$ATHRBOX_GATE_SOURCE`, else `hub_url` in `~/.athrBOX/probe.toml` plus `/page.json`). It prints the cache's age and warns above 7 days. Without the cache it checks the word list only and says so. Hits are printed as `web/<file>:<line> term #<n>`, never the word.
+When a commit touches `web/`, the hook also runs `scripts/check_web.py` and `scripts/check_web_terms.py` on the staged `web/` files; the second is the publish gate's own word matcher with the real word list, so an edit that would make the gate refuse every publish is caught at commit time (backlog A7). It reads the private page cached at `.local/gate/page.private.json` for the derived names (repository names, commit ids, branch parts); the hook refreshes it when the hub answers within 3 s and otherwise uses the cache; refresh it by hand from a device that can reach the hub with `python3 scripts/check_web_terms.py --refresh` (source: `--source`, else `$ATHRBOX_GATE_SOURCE`, else `hub_url` in `~/.athrBOX/probe.toml` plus `/page.json`). It prints the cache's age and warns above 7 days. Without the cache it checks the word list only and says so. Hits are printed as `web/<file>:<line> term #<n>`, never the word.
 
 The scan needs the private term list `.local/redact_terms.local.json` (git-ignored). The user hands it over separately; place it at that path inside the clone. If it is missing the hook fails closed (exit 2, "setup error") and blocks every commit, which is the intended behaviour.
 
@@ -58,15 +58,19 @@ Expect `exit=0` and no findings. Then `git commit --allow-empty -m "hook check"`
 Create `~/.athrBOX/probe.toml` (Windows: `%USERPROFILE%\.athrBOX\probe.toml`). This file is never committed.
 
 ```toml
-machine = "<MACHINE_CODE>"                  # A or B, as the user assigned
+machine = "<MACHINE_CODE>"                  # e.g. athr-rp-05, as assigned in hub.toml [machines]
 tz = "Asia/Tokyo"
 account_salt = "<ACCOUNT_SALT>"             # MUST be identical on every machine
 git_roots = ["<PROJECTS_DIR>"]              # directories whose subfolders are repositories
 author_emails = ["<AUTHOR_EMAIL>"]
-hub_url = "https://athrBOX.<TAILNET_NAME>.ts.net"
+hub_url = "https://ingest.<DOMAIN>"        # the Pangolin ingest resource
+hub_token_file = "~/.athrBOX/hub.token"
+pangolin_token_file = "~/.athrBOX/pangolin.tokens"   # two private lines: access-token id, access token
+                                           # (skip this key when the hub is NOT behind Pangolin)
 hub_token_file = "~/.athrBOX/hub.token"
 # claude_roots / codex_roots / antigravity_roots default to ~/.claude/projects, ~/.codex/sessions
-# and ~/.gemini/antigravity-cli/conversations
+# and ~/.gemini/antigravity-cli/conversations; opencode_db defaults to
+# ~/.local/share/opencode/opencode.db (one SQLite database for every OpenCode session)
 ```
 
 `account_salt` is a random string chosen once by the user and handed over separately. If two machines use different salts, the same project gets different ids on the hub and usage is split. Check by comparing the salt with the user, not by looking it up in the repository (it is not there).
@@ -104,11 +108,13 @@ icacls "$HOME\.athrBOX\hub.token" /inheritance:r /grant:r "$($env:USERNAME):(R,W
 ```sh
 python3 -m probe --config ~/.athrBOX/probe.toml push
 ```
-Expect `pushed: {"ok": true, ...}`. `hub refused (401)` = wrong token or machine id mismatch; `hub refused (400)` mentions the cause (for example a machine code that differs from the one the token is bound to); `hub unreachable` = tailnet problem, go back to install-tailscale.md step 3.
+Expect `pushed: {"ok": true, ...}`. `hub refused (401)` = wrong token or machine id mismatch; `hub refused (400)` mentions the cause (for example a machine code that differs from the one the token is bound to); `hub unreachable` or a Pangolin login page instead of JSON = site or resource problem, go back to [install-pangolin-newt.md](install-pangolin-newt.md).
 
 Optional, macOS only: the Claude Code quota samples come from `scripts/statusline-tap.sh` wrapped around the statusline command and configured via `claude_quota_samples`. That edits `~/.claude/settings.json`: **ASK THE USER FIRST**, back the file up, and describe the rollback.
 
 Optional, macOS / Linux: Antigravity's quota windows and plan come the same way from `scripts/agy-statusline-tap.sh` (needs `jq` and `shasum` or `sha256sum`). Copy it next to the CLI config, wrap `statusLine.command` in `~/.gemini/antigravity-cli/settings.json` as `ATHRBOX_DATA=<dir> sh <copy of the tap> <original command>`, and set `antigravity_quota_samples = ["<dir>/antigravity_quota.jsonl"]`. Same rule: **ASK THE USER FIRST**, back the file up, rollback = restore the backup. The tap writes a sha256 of the login e-mail, never the e-mail. The new account's hash shows up as an `unnamed-account` warning on the private page; give it a code in hub `[accounts]` and in the public `codes`.
+
+OpenCode has **no quota tap and no quota card**: it exposes no quota windows, no plan field and no statusline hook (verified 2026-12-14 on opencode 2.5.1). Do not add one and do not borrow another agent's quota for it. The page shows only its usage, sessions and runtime row; that is the intended, honest degradation. Same for plans: there is no OpenCode plan source, so `plans` gets no OpenCode entry.
 
 ## 4. Schedule: every 15 minutes
 

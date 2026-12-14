@@ -13,6 +13,7 @@ Config (TOML, optional; defaults shown):
     claude_roots = ["~/.claude/projects"]
     codex_roots = ["~/.codex/sessions"]
     antigravity_roots = ["~/.gemini/antigravity-cli/conversations"]
+    opencode_db = "~/.local/share/opencode/opencode.db"   # one database for all OpenCode sessions
     claude_quota_samples = []           # statusline tap output files (scripts/statusline-tap.sh)
     antigravity_quota_samples = []      # Antigravity statusline tap output (scripts/agy-statusline-tap.sh)
     account_salt = "athrBOX"           # use the same random value on every machine
@@ -20,8 +21,11 @@ Config (TOML, optional; defaults shown):
     author_emails = []                  # only commits by these authors are reported
     git_days = 60
     jobs = []                           # [{name, path, ok = "success regex"}]
-    hub_url = "https://athrbox.<tailnet>.ts.net"
+    hub_url = "https://ingest.<domain>"     # Pangolin ingest resource (install-pangolin-newt.md)
     hub_token_file = "~/.athrBOX/hub.token"
+    pangolin_token_file = ""                # only when the hub is behind Pangolin: a private file with two
+                                             # lines, access-token id then access token; sent as
+                                             # P-Access-Token-Id / P-Access-Token headers on every push
     hub_alert_url_file = ""             # only with --every: a private file holding an ntfy-style topic URL;
     hub_alert_after = 2                 # after this many pushes in a row cannot reach the hub, POST an alert
     [ssh_aliases]                       # ssh host alias -> real host, for remote normalization
@@ -42,8 +46,10 @@ from . import local, logs, pricing, quota, report, state
 
 DEFAULTS = {"machine": "A", "tz": "Asia/Tokyo", "state": "~/.athrBOX/probe.sqlite",
             "claude_roots": ["~/.claude/projects"], "codex_roots": ["~/.codex/sessions"],
-            "antigravity_roots": ["~/.gemini/antigravity-cli/conversations"], "ssh_aliases": {},
+            "antigravity_roots": ["~/.gemini/antigravity-cli/conversations"],
+            "opencode_db": "~/.local/share/opencode/opencode.db", "ssh_aliases": {},
             "claude_quota_samples": [], "antigravity_quota_samples": [], "account_salt": "athrBOX",
+            "pangolin_token_file": "",
             "hub_alert_url_file": "", "hub_alert_after": 2}
 EXIT_UNREACHABLE = 75                   # `push` could not reach the hub at all (EX_TEMPFAIL; not 3, Windows abort())
 EXIT_REFUSED = 4                        # the hub answered and refused the report (a crash is 1)
@@ -57,7 +63,8 @@ def load_config(path):
 
 
 def cmd_scan(conn, cfg, args):
-    for w in logs.sync_warnings(cfg["claude_roots"] + cfg["codex_roots"] + cfg["antigravity_roots"]):
+    for w in logs.sync_warnings(cfg["claude_roots"] + cfg["codex_roots"] + cfg["antigravity_roots"]
+                                + ([cfg["opencode_db"]] if cfg.get("opencode_db") else [])):
         print("warning:", w, file=sys.stderr)
     if state.get_meta(conn, "pricing") != pricing.VERSION:
         logs.reprice(conn)
@@ -67,7 +74,7 @@ def cmd_scan(conn, cfg, args):
     s = logs.scan(conn, cfg["claude_roots"], cfg["codex_roots"],
                   progress=lambda s: print(f"  … {s['read']} files read, {s['bytes'] / 1e9:.2f} GB, {s['rows']} rows",
                                            file=sys.stderr),
-                  antigravity_roots=cfg["antigravity_roots"])
+                  antigravity_roots=cfg["antigravity_roots"], opencode_db=cfg.get("opencode_db"))
     n = conn.execute("SELECT COUNT(*) FROM requests").fetchone()[0]
     print(f"scanned {s['files']} files, read {s['read']} ({s['bytes'] / 1e9:.2f} GB), "
           f"{s['rows']} rows upserted, {n} unique requests, {time.time() - t0:.1f}s")
@@ -98,10 +105,19 @@ def cmd_push(conn, cfg, args):
     cmd_scan(conn, cfg, args)
     rep = build_report(conn, cfg, args.days, rebaseline=args.rebaseline)
     token = Path(cfg["hub_token_file"]).expanduser().read_text(encoding="utf-8").strip()
+    headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json",
+               "Content-Encoding": "gzip"}
+    if cfg.get("pangolin_token_file"):
+        plines = [l.strip() for l in
+                  Path(cfg["pangolin_token_file"]).expanduser().read_text(encoding="utf-8").splitlines()
+                  if l.strip()]
+        if len(plines) != 2:
+            sys.exit("pangolin_token_file must hold two lines: access-token id, then access token")
+        headers["P-Access-Token-Id"] = plines[0]
+        headers["P-Access-Token"] = plines[1]
     req = urllib.request.Request(cfg["hub_url"].rstrip("/") + "/ingest", method="POST",
                                  data=gzip.compress(json.dumps(rep).encode("utf-8")),
-                                 headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json",
-                                          "Content-Encoding": "gzip"})
+                                 headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
             print("pushed:", r.read().decode("utf-8"))

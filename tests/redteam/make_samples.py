@@ -29,7 +29,7 @@ BASE = {
    "title": "fix: handle empty mapping rule", "branch": None, "hash": None, "url": None, "machine": None, "pushed": False}],
  "services": [{"name": "gitea", "kind": "both", "machine": "V", "status": "up", "uptimePct24h": 100.0, "cpuPct": 0.4, "memBytes": 2.1e8},
               {"name": {"masked": True}, "kind": "container", "machine": "V", "status": "down", "uptimePct24h": None, "cpuPct": None, "memBytes": None}],
- "tailnet": [], "hidden": ["tailnet"],
+ "jobs": [], "hidden": ["jobs"],
 }
 cases = []
 def js(name, why, expect, reason, mut=None, obj=None):
@@ -69,7 +69,7 @@ js("block-r4-time", "rule 4: private commit time not cut to the hour", "block", 
 js("block-r4-repo-shown", "rule 4: private commit shows an allowlisted repo name", "block", "private commit repo must be masked", lambda o: priv(o).__setitem__("repo", "sdtm-pedia"))
 js("block-gitea-public", "Gitea commits are never public", "block", "gitea commits are never public", lambda o: act(o).update(source="gitea"))
 js("block-byproject-unmerged", "private usage row not merged", "block", "merged private row", lambda o: o["today"]["byProject"].append({"project": {"masked": True}, "public": False, "requests": 1, "costUsd": 0.1}))
-js("block-hidden-not-empty", "rule 7: hidden block still has rows", "block", "hidden block tailnet", lambda o: o.__setitem__("tailnet", [{"name": {"masked": True}, "os": "ios", "online": True, "lastSeen": "2026-11-17T10:00:00+09:00"}]))
+js("block-hidden-not-empty", "rule 7: hidden block still has rows", "block", "hidden block jobs", lambda o: o.__setitem__("jobs", [{"name": {"masked": True}, "machine": "C", "lastRun": "2026-11-17T03:00:00+09:00", "lastSuccess": "2026-11-17T03:00:00+09:00", "ok": True}]))
 js("block-hidden-byproject", "rule 7: hidden byProject still has rows", "block", "hidden block byProject", lambda o: o["hidden"].append("byProject"))
 js("block-title-email", "S12: e-mail in a title", "block", "email", title("fix: reply to ops@example.com"))
 js("block-title-ipv4", "S12: IP in a title", "block", "ipv4", title("chore: point probe at 203.0.113.7"))
@@ -79,7 +79,7 @@ js("block-title-tilde-file", "S12: ~/file in a title", "block", "path", title("f
 js("block-title-home-inside", "S12: home dir inside a relative path", "block", "path", title("docs: move docs{{HOMEDIR}}index.md"))
 js("block-private-project", "privateProjects: a public repo the owner keeps private", "block", "private name",
    lambda o: o["activity"].append(dict(copy.deepcopy(o["activity"][0]), repo="dotfiles-sandbox", url=None)))
-js("block-config-hidden-missing", "config hides tailnet but the page does not list it", "block", "config hides tailnet",
+js("block-config-hidden-missing", "config hides jobs but the page does not list it", "block", "config hides jobs",
    lambda o: o.__setitem__("hidden", []))
 js("block-local-public-branch", "local commit of a public repo keeps its branch (may be a private fork)", "block", "local commit keeps branch",
    lambda o: o["activity"].append(dict(copy.deepcopy(o["activity"][0]), source="local", url=None)))
@@ -277,7 +277,7 @@ for name, why, expect, reason, doc in [
     cases.append({"file": f"{name}.html", "expect": expect, "reason": reason, "why": why})
 ht("pass-html-favicon", "the one exact favicon link of the lane D bundle", "pass", None, head='<link rel="icon" href="data:,">')
 ht("block-html-second-data", "M2d: a second data script", "block", "exactly one <script>", body="<script>window.GB = {};</script>")
-ht("block-html-gb-write", "M2d: another script writes GB", "block", "writes GB", body="<script>GB.tailnet = [];</script>")
+ht("block-html-gb-write", "M2d: another script writes GB", "block", "writes GB", body="<script>GB.notes = [];</script>")
 ht("block-html-gb-bracket", "M2d: window['GB'] in another script", "block", "writes GB", body="<script>window['GB'].x = 1;</script>")
 ht("block-html-onload-gb", "M2d: an event handler writes GB", "block", "writes GB", body='<body onload="window.GB = {}">')
 ht("block-html-gb-alias", "M2d: aliasing GB (const GB = ...) counts as a write", "block", "writes GB", body="<script>const GB = window.GB;</script>")
@@ -304,7 +304,7 @@ ht("block-html-entity", "rule 6: entity-encoded private name", "block", "private
 ht("block-html-percent", "rule 6: %-encoded private name", "block", "private name", body='<a href="#%6Frchid%2Dbatch">x</a>')
 ht("block-html-cjk-escaped", "rule 6: CJK private name hidden as \\u escapes", "block", "private name", body='<script>var t="\\u9752\\u9e1f\\u8ba1\\u5212";</script>')
 ht("block-html-email", "pattern: e-mail anywhere", "block", "email", body="<p>contact: someone@example.com</p>")
-ht("block-html-ip", "pattern: tailnet IP anywhere", "block", "ipv4", body="<p>hub at 100.101.102.103</p>")
+ht("block-html-ip", "pattern: CGNAT IP anywhere", "block", "ipv4", body="<p>hub at 100.101.102.103</p>")
 ht("block-html-ip-sentence-end", "pattern: IP ending a sentence", "block", "ipv4", body="<p>hub at 100.101.102.103.</p>")
 ht("block-html-script-d-ip", "SVG exemption must not cover a script variable named d", "block", "ipv4", body='<script>var d="100.101.102.103";</script>')
 ht("block-html-data-d-email", "SVG exemption must not cover data-d attributes", "block", "email", body='<i data-d="someone@example.com"></i>')

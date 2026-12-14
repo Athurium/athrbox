@@ -1,13 +1,12 @@
-"""Monitor collectors against fake Beszel / Kuma / Docker / tailscaled APIs (fabricated data)."""
+"""Monitor collectors against fake Beszel / Kuma / Docker APIs (fabricated data)."""
 import copy
 import json
 import os
-import socket
 import tempfile
 import threading
 import unittest
 import urllib.parse
-from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from hub import db, monitors
@@ -29,11 +28,6 @@ BASE_ROUTES = {
                                                          "9": [{"status": 3}]}, "uptimeList": {"7_24": 0.9876}},
     "/containers/json": [{"Names": ["/web"], "State": "running"}, {"Names": ["/loop"], "State": "restarting"},
                          {"Id": "0123456789abcdef", "State": "exited"}],
-    "/localapi/v0/status": {"Self": {"HostName": "me", "DNSName": "me.tail.ts.net.", "OS": "linux", "Online": True,
-                                     "LastSeen": "0001-01-01T00:00:00Z"},
-                            "Peer": {"k1": {"HostName": "localhost", "DNSName": "phone-a.tail.ts.net.", "OS": "android"},
-                                     "k2": {"HostName": "localhost", "DNSName": "phone-b.tail.ts.net.", "OS": "android",
-                                            "Online": True, "LastSeen": "2026-11-17T00:00:00Z"}}},
     "/redirect": None,
 }
 
@@ -84,14 +78,6 @@ class Fake(BaseHTTPRequestHandler):
     do_GET = do_POST = _reply
 
 
-class UnixServer(HTTPServer):
-    address_family = socket.AF_UNIX
-
-    def server_bind(self):
-        self.socket.bind(self.server_address)
-        self.server_name, self.server_port = "local", 0
-
-
 class MonitorsTest(unittest.TestCase):
     def setUp(self):
         Fake.routes, Fake.seen, Fake.fail = copy.deepcopy(BASE_ROUTES), [], set()
@@ -99,23 +85,18 @@ class MonitorsTest(unittest.TestCase):
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
         self.url = f"http://127.0.0.1:{self.httpd.server_address[1]}"
         self.tmp = tempfile.TemporaryDirectory()
-        self.sock = os.path.join(self.tmp.name, "ts.sock")
-        self.ux = UnixServer(self.sock, Fake)
-        threading.Thread(target=self.ux.serve_forever, daemon=True).start()
         self.conn = db.connect(Path(self.tmp.name) / "hub.sqlite")
         os.environ["FAKE_BESZEL_PW"] = "pw"
         self.cfg = {"beszel": {"url": self.url, "user": "u", "password_env": "FAKE_BESZEL_PW",
                                "map": {"home-box": "C", "vm-box": "V"}},
                     "kuma": {"url": self.url, "slug": "lan", "machine": "V"},
-                    "docker": {"url": self.url, "machine": "V"},
-                    "tailscale": {"socket": self.sock}}
+                    "docker": {"url": self.url, "machine": "V"}}
 
     def tearDown(self):
         os.environ.pop("FAKE_BESZEL_PW", None)
         self.conn.close()
-        for s in (self.ux, self.httpd):
-            s.shutdown()
-            s.server_close()
+        self.httpd.shutdown()
+        self.httpd.server_close()
         self.tmp.cleanup()
 
     def q(self, sql):
@@ -123,6 +104,7 @@ class MonitorsTest(unittest.TestCase):
 
     def test_collect_all(self):
         out = monitors.collect(self.conn, self.cfg)
+        self.assertEqual(sorted(out), ["beszel", "docker", "kuma"])     # every source still registered
         self.assertEqual(out["beszel"]["unmapped"], 1)
         self.assertEqual(db.get(self.conn, "beszel.unmapped"), "1")
         self.assertEqual(sorted(r[0] for r in self.q("SELECT machine FROM machine_state")), ["C", "V"])
@@ -135,9 +117,6 @@ class MonitorsTest(unittest.TestCase):
         self.assertEqual(dict(self.q("SELECT name, status FROM monitors")),
                          {"site": "down", "queue": "pending", "backup": "maintenance"})
         self.assertEqual(self.q("SELECT uptime24 FROM monitors WHERE name='site'"), [(98.76,)])
-        tn = dict(self.q("SELECT name, last_seen FROM tailnet"))
-        self.assertEqual(set(tn), {"me", "phone-a", "phone-b"})      # two "localhost" devices both kept
-        self.assertIsNone(tn["me"])
         self.assertNotIn("unlisted-box", json.dumps(self.q("SELECT * FROM machine_state")))
         # the Beszel queries really filter what we expect
         stat_q = [q for p, q in Fake.seen if p == "/api/collections/system_stats/records"]

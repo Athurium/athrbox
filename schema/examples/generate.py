@@ -88,8 +88,9 @@ trend = []
 for k in range(30):
     d = date(2026, 10, 19) + timedelta(days=k)
     trend.append({"date": d.isoformat(), "costUsd": {"claude-code": round(rnd.uniform(5, 45), 2),
-                                                      "codex": round(rnd.uniform(0, 9), 2), "antigravity": 0.0}})
-trend[-1]["costUsd"] = {"claude-code": 41.2, "codex": 7.5, "antigravity": 0.0}
+                                                      "codex": round(rnd.uniform(0, 9), 2),
+                                                      "antigravity": 0.0, "opencode": 0.0}})
+trend[-1]["costUsd"] = {"claude-code": 41.2, "codex": 7.5, "antigravity": 0.0, "opencode": 0.0}
 
 today_d = date(2026, 11, 17)
 start = today_d - timedelta(days=52 * 7 + (today_d.isoweekday() % 7))   # the Sunday 53 weeks back
@@ -201,8 +202,6 @@ page = {
         {"machine": "A", "agent": "codex", "version": "0.99.0", "processes": 1, "activeSessions": 1, "stale": False},
         {"machine": "B", "agent": "claude-code", "version": "2.1.320", "processes": 1, "activeSessions": 1, "stale": False},
     ],
-    "tailnet": [{"name": "studio-dev", "os": "macos", "online": True, "lastSeen": iso(NOW)},
-                {"name": "pocket-phone", "os": "ios", "online": False, "lastSeen": iso(NOW - timedelta(hours=5))}],
     "jobs": [{"name": "nightly-backup", "machine": "C", "lastRun": "2026-11-17T03:00:05+09:00",
               "lastSuccess": "2026-11-17T03:00:05+09:00", "ok": True}],
     "hidden": [],
@@ -219,7 +218,7 @@ ALLOW = {
 }
 CODES = {"A", "B", "C", "D", "V", "K", "L"}             # machine and account codes
 AUTHORS = {"hakupao"}                                   # config `authors` (S17 R09)
-HIDDEN = ["tailnet"]
+HIDDEN = ["jobs"]
 KEYWORDS = ["ACME-42"]
 MODELS = {"claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-1", "gpt-6-astra"}
 PUBLIC_URL = re.compile(r"^https://github\.com/hakupao/(" + "|".join(map(re.escape, PUBLIC_REPOS)) + r")/")
@@ -377,7 +376,7 @@ leaks = [s for s in PRIVATE_NAMES if norm(s) in text]
 assert not leaks, f"public example leaks: {leaks}"
 assert all(a["hash"] is None and a["url"] is None and a["machine"] is None
            for a in pub["activity"] if not a["public"]), "private activity keeps identifiers"
-assert pub["tailnet"] == [], "rule 7"
+assert pub["jobs"] == [], "rule 7"
 assert pub["contributions"]["total"] == sum(x["count"] for x in pub["contributions"]["days"])
 assert pub["contributions"]["days"][0]["date"] == start.isoformat() and date.fromisoformat(start.isoformat()).isoweekday() == 7
 assert page["trend"][-1]["date"] == today_d.isoformat()

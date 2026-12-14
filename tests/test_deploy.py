@@ -1,19 +1,16 @@
-"""deploy/ and the Gitea workflow: static guarantees that do not need Docker.
+"""deploy/: static guarantees for the Coolify + Pangolin stack that do not need Docker.
 
 Text checks on purpose (no YAML parser in the standard library); the files are written so that
 these patterns are stable.
 """
-import json
 import re
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 COMPOSE = (ROOT / "deploy" / "compose.yaml").read_text(encoding="utf-8")
-WORKFLOW = (ROOT / ".gitea" / "workflows" / "athrBOX.yml").read_text(encoding="utf-8")
-SERVE = (ROOT / "deploy" / "serve.json").read_text(encoding="utf-8")
 CHECKED = {
-    "compose.yaml": COMPOSE, "athrBOX.yml": WORKFLOW, "serve.json": SERVE,
+    "compose.yaml": COMPOSE,
     "hub.example.toml": (ROOT / "deploy" / "hub.example.toml").read_text(encoding="utf-8"),
     "README.md": (ROOT / "deploy" / "README.md").read_text(encoding="utf-8"),
     "deploy-hub.md": (ROOT / "docs" / "runbooks" / "deploy-hub.md").read_text(encoding="utf-8"),
@@ -24,6 +21,14 @@ LOOPBACK_OK = {"127.0.0.1", "0.0.0.0"}
 
 def code_lines(text):
     return [ln for ln in text.splitlines() if not ln.lstrip().startswith("#")]
+
+
+def service(name):
+    """The text of one top-level service block (two-space indented keys under `name:`)."""
+    m = re.search(rf"^  {re.escape(name)}:\n(.*?)(?=^  \S|^secrets:|^volumes:|\Z)", COMPOSE,
+                  re.M | re.S)
+    assert m, name
+    return m.group(1)
 
 
 class DeployTest(unittest.TestCase):
@@ -56,27 +61,38 @@ class DeployTest(unittest.TestCase):
         for src, _ in re.findall(r"^COPY\s+(\S+)\s+(\S+)$", df, re.M):
             self.assertIn("!" + src, ign.splitlines(), src)
 
+    # ---------------------------------------------------------------- Coolify / compose shape
+    def test_project_name_and_service_keys(self):
+        self.assertIn("\nname: athrbox\n", COMPOSE)
+        for name, container in (("athrBOX", "athrBOX"), ("publisher", "athrBOX-publisher"),
+                                ("docker-proxy", "athrBOX-docker-proxy"), ("newt", "athrBOX-newt")):
+            self.assertIn(f"  container_name: {container}", service(name), name)
+
     def test_compose_publishes_no_ports(self):
         for ln in code_lines(COMPOSE):
             self.assertNotRegex(ln, r"^\s*ports\s*:", ln)
         self.assertNotRegex(COMPOSE.replace("\n", " "), r"\bpublished\s*:")
+        # The hub is reachable on the compose network only, at 8787, for newt to target.
+        hub = "\n".join(code_lines(service("athrBOX")))
+        self.assertIn('expose:\n      - "8787"', hub)
+
+    def test_image_is_built_from_the_repository(self):
+        for name in ("athrBOX", "publisher"):
+            blk = service(name)
+            self.assertIn("    build:\n      context: ..\n      dockerfile: deploy/Dockerfile", blk, name)
+        self.assertNotIn("ATHRBOX_IMAGE", COMPOSE)
+        self.assertNotIn("IMAGE_TAG", COMPOSE)
+        self.assertNotIn(":\n      context: ..", service("docker-proxy"))
 
     def test_no_ipv4_literal_in_deploy_files(self):
         for name, text in CHECKED.items():
             for m in IPV4.finditer("\n".join(code_lines(text))):
                 self.assertIn(m.group(0), LOOPBACK_OK, f"{name}: {m.group(0)}")
 
-    def test_serve_config_has_no_funnel(self):
-        self.assertNotIn("AllowFunnel", SERVE)
-        json.loads(SERVE)
-        for name, text in CHECKED.items():
-            if name in ("compose.yaml", "serve.json"):
-                self.assertNotRegex("\n".join(code_lines(text)), r"AllowFunnel\"?\s*:\s*true", name)
-
     def test_every_bind_mount_is_read_only_and_never_created(self):
         lines = COMPOSE.splitlines()
         starts = [i for i, ln in enumerate(lines) if ln.strip() == "- type: bind"]
-        self.assertEqual(len(starts), 5)                    # hub.toml, secrets/, serve.json, ts_authkey, publish/
+        self.assertEqual(len(starts), 3)                    # hub.toml, secrets/, publish/
         for i in starts:
             blk = "\n".join(lines[i:i + 7])
             self.assertIn("read_only: true", blk, blk)
@@ -85,20 +101,84 @@ class DeployTest(unittest.TestCase):
         self.assertIn("/var/run/docker.sock:/var/run/docker.sock:ro", COMPOSE)
 
     def test_hub_mounts_only_its_config_and_secrets(self):
-        hub = "\n".join(code_lines(COMPOSE.split("\n  tailscale:")[0]))
+        hub = "\n".join(code_lines(service("athrBOX")))
         self.assertNotRegex(hub, r'target: /run/athrBOX\s*\n')
         self.assertIn("target: /run/athrBOX/hub.toml", hub)
         self.assertIn("target: /run/athrBOX/secrets", hub)
         self.assertNotIn("ts_authkey", hub)
+        self.assertNotIn("tailscale", hub)
 
+    def test_named_volume_is_only_the_hub_data(self):
+        m = re.search(r"^volumes:\n((?:  \S.*\n?)+)", COMPOSE, re.M)
+        self.assertIsNotNone(m)
+        keys = re.findall(r"^  (\S+):", m.group(1), re.M)
+        self.assertEqual(keys, ["athrBOX-data"])
+
+    def test_hub_keeps_the_hardened_posture_and_healthcheck(self):
+        hub = "\n".join(code_lines(service("athrBOX")))
+        for ln in ("read_only: true", "cap_drop: [ALL]", 'security_opt: ["no-new-privileges:true"]',
+                   "init: true", 'tmpfs: ["/tmp"]',
+                   'test: ["CMD", "python", "-c", "import urllib.request as u; '
+                   "u.urlopen('http://127.0.0.1:8787/healthz', timeout=3)\"]",
+                   "condition: service_started"):
+            self.assertIn(ln, hub)
+
+    def test_publisher_uses_its_own_uid_and_the_service_dns_name(self):
+        pub = "\n".join(code_lines(service("publisher")))
+        self.assertIn('user: "10002:10002"', pub)
+        self.assertIn('entrypoint: ["python", "-m", "hub.publish", "--loop"]', pub)
+        self.assertIn('ATHRBOX_PUBLISH_SOURCE: "http://athrBOX:8787/page.json"', pub)
+        self.assertIn("condition: service_healthy", pub)
+
+    def test_docker_proxy_allows_only_the_hub_and_only_the_listing(self):
+        blk = "\n".join(code_lines(service("docker-proxy")))
+        self.assertIn('image: wollomatic/socket-proxy:1.13.2@sha256:', blk)
+        self.assertIn('"-allowfrom=athrBOX"', blk)
+        self.assertIn('"-allowGET=^(/v[0-9.]+)?/containers/json$$"', blk)
+        self.assertIn('user: "65534:${DOCKER_GID:?set DOCKER_GID}"', blk)
+
+    def test_newt_is_an_outbound_userspace_site_connector(self):
+        blk = "\n".join(code_lines(service("newt")))
+        self.assertRegex(blk, r'image: fosrl/newt:\d+\.\d+\.\d+')   # pinned tag, not :latest
+        self.assertIn("TODO: pin digest", blk)
+        self.assertIn("CONFIG_FILE: /run/secrets/newt-config", blk)
+        self.assertIn("HEALTH_FILE: /tmp/healthy", blk)
+        self.assertIn('test: ["CMD-SHELL", "[ -f /tmp/healthy ]"]', blk)
+        self.assertIn("condition: service_started", blk)
+        for ln in ("read_only: true", "cap_drop: [ALL]",
+                   'security_opt: ["no-new-privileges:true"]', 'tmpfs: ["/tmp"]'):
+            self.assertIn(ln, blk)
+        code = "\n".join(code_lines(COMPOSE))
+        self.assertNotIn("NET_ADMIN", code)
+        self.assertNotIn("/dev/net/tun", code)
+        self.assertNotIn("privileged", code)
+
+    def test_newt_config_is_a_compose_secret_from_the_vm_directory(self):
+        self.assertIn('CONFIG_FILE: /run/secrets/newt-config', COMPOSE)
+        self.assertIn("    secrets:\n      - newt-config", service("newt"))
+        self.assertIn('    file: "${ATHRBOX_DIR:-/opt/athrBOX}/newt-config.secret"', COMPOSE)
+
+    def test_private_files_come_from_the_vm_directory(self):
+        self.assertIn('${ATHRBOX_DIR:-/opt/athrBOX}', COMPOSE)
+        self.assertNotIn("./secrets", COMPOSE)
+        self.assertNotIn("newt-config.secret", service("athrBOX"))   # no compose secrets from the checkout
+
+    def test_no_tailscale_anywhere_in_the_stack(self):
+        for ln in code_lines(COMPOSE):
+            self.assertNotRegex(ln, r"(?i)tailscale|ts_authkey|\bTS_[A-Z]")
+        self.assertNotIn("network_mode", COMPOSE)
+        self.assertNotIn("serve.json", COMPOSE)
+
+    def test_sidecar_advertises_no_routes_or_exit_node(self):
+        for ln in code_lines(COMPOSE):
+            self.assertNotRegex(ln, r"advertise-routes|advertise-exit-node|exit-node|accept-routes")
+
+    # ---------------------------------------------------------------- image and entrypoint
     def test_container_user_has_pinned_uid_and_gid(self):
         df = (ROOT / "deploy" / "Dockerfile").read_text(encoding="utf-8")
         self.assertIn("groupadd --system --gid 10001 athrbox", df)
         self.assertIn("--uid 10001 --gid 10001", df)
         self.assertIn("USER 10001:10001", df)
-
-    def test_sidecar_uses_auth_key_once(self):
-        self.assertIn('TS_AUTH_ONCE: "true"', COMPOSE)
 
     def test_entrypoint_fails_closed_on_missing_secrets_dir(self):
         ep = (ROOT / "deploy" / "entrypoint.sh").read_text(encoding="utf-8")
@@ -116,58 +196,6 @@ class DeployTest(unittest.TestCase):
             Path(d, "github_token").write_text("x", encoding="utf-8")
             r = subprocess.run(["sh", ep, "check-secrets"], env=env, capture_output=True, text=True)
             self.assertEqual((r.returncode, r.stdout.strip()), (0, "GITHUB_TOKEN: set"))
-
-    def test_preflight_checks_readability_and_traversal(self):
-        self.assertIn("[ -r", WORKFLOW)
-        self.assertIn("/s/secrets", WORKFLOW)
-        self.assertIn("--user 10001:10001", WORKFLOW)
-
-    def test_workflow_checks_serve_and_funnel_status(self):
-        self.assertIn("tailscale serve status", WORKFLOW)
-        self.assertIn("tailscale funnel status", WORKFLOW)
-        self.assertIn("127.0.0.1:8787", WORKFLOW)
-
-    def test_docker_gid_comes_from_the_host_daemon(self):
-        self.assertIn('docker run --rm -v /var/run/docker.sock:/s:ro "$PREFLIGHT_IMAGE" stat -c %g /s', WORKFLOW)
-
-    def test_private_files_come_from_the_vm_directory(self):
-        self.assertIn('${ATHRBOX_DIR:-/opt/athrBOX}', COMPOSE)
-        self.assertNotIn("./secrets", COMPOSE)
-        self.assertNotIn("\nsecrets:", COMPOSE)            # no compose-level secrets from the checkout
-
-    def test_sidecar_advertises_no_routes_or_exit_node(self):
-        for ln in code_lines(COMPOSE):
-            self.assertNotRegex(ln, r"advertise-routes|advertise-exit-node|exit-node|accept-routes", ln)
-
-    def test_image_and_tag_are_required_variables(self):
-        self.assertIn("${ATHRBOX_IMAGE:?", COMPOSE)
-        self.assertIn("${IMAGE_TAG:?", COMPOSE)
-
-    def test_workflow_secrets_and_variables(self):
-        self.assertEqual(set(re.findall(r"secrets\.(\w+)", WORKFLOW)), {"REGISTRY_TOKEN"})
-        self.assertEqual(set(re.findall(r"vars\.(\w+)", WORKFLOW)), {"REGISTRY", "IMAGE"})
-
-    def test_workflow_tag_input_is_validated_and_goes_through_env(self):
-        self.assertIn("INPUT_TAG: ${{ inputs.tag }}", WORKFLOW)
-        for ln in WORKFLOW.splitlines():
-            if "${{ inputs.tag }}" in ln:
-                self.assertTrue(ln.strip().startswith("INPUT_TAG:"), ln)
-        self.assertIn("[0-9a-f]{40}", WORKFLOW)
-
-    def test_workflow_triggers_and_gates(self):
-        for p in ("deploy/**", "hub/**", "probe/**", "web/**", "schema/**", ".gitea/workflows/athrBOX.yml"):
-            self.assertIn(f'- "{p}"', WORKFLOW)
-        self.assertIn("workflow_dispatch:", WORKFLOW)
-        self.assertIn("gitea.ref == 'refs/heads/main'", WORKFLOW)
-
-    def test_preflight_runs_before_build_and_deploy(self):
-        pre = WORKFLOW.index("预检 /opt/athrBOX")
-        self.assertLess(pre, WORKFLOW.index("构建并推送"))
-        self.assertLess(pre, WORKFLOW.index("docker compose -f deploy/compose.yaml up"))
-
-    def test_workflow_checks_exposure_after_deploy(self):
-        self.assertIn("PortBindings", WORKFLOW)
-        self.assertIn("evil.example", WORKFLOW)
 
 
 if __name__ == "__main__":

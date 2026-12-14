@@ -108,7 +108,7 @@ def git_activity(conn, cfg):
 
 # ------------------------------------------------------------------------------ runtimes
 AGENTS = {"claude-code": ("claude", ["claude", "--version"]), "codex": ("codex", ["codex", "--version"]),
-          "antigravity": ("agy", ["agy", "--version"])}
+          "antigravity": ("agy", ["agy", "--version"]), "opencode": ("opencode", ["opencode", "--version"])}
 ROOTS = {"claude-code": ("claude_roots", "*.jsonl"), "codex": ("codex_roots", "*.jsonl"),
          "antigravity": ("antigravity_roots", "*.db")}
 
@@ -151,6 +151,23 @@ def _recent_transcripts(roots, within, pattern="*.jsonl"):
     return n
 
 
+def _recent_db(path, within):
+    """One SQLite database (OpenCode keeps all sessions in one): the -wal file is written first, so the
+    later of the two mtimes says when it last ran. 1 while that is within `within` seconds, else 0."""
+    if not path:
+        return 0
+    p = Path(path).expanduser()
+    try:
+        t = p.stat().st_mtime
+    except OSError:
+        return 0
+    try:
+        t = max(t, Path(str(p) + "-wal").stat().st_mtime)
+    except OSError:
+        pass
+    return 1 if time.time() - t < within else 0
+
+
 def runtimes(cfg):
     names = _process_names()
     out = []
@@ -159,10 +176,13 @@ def runtimes(cfg):
         m = re.search(r"\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?", v or "")
         if not m and not _count_procs(names, exe):
             continue                                  # not installed here
-        key, pattern = ROOTS[agent]
+        if agent == "opencode":                       # one database, not a directory of transcripts
+            active = _recent_db(cfg.get("opencode_db", ""), 600)
+        else:
+            key, pattern = ROOTS[agent]
+            active = _recent_transcripts(cfg.get(key, []), 600, pattern)
         out.append({"agent": agent, "version": m.group(0) if m else None,
-                    "processes": _count_procs(names, exe),
-                    "activeSessions": _recent_transcripts(cfg.get(key, []), 600, pattern)})
+                    "processes": _count_procs(names, exe), "activeSessions": active})
     return out
 
 
