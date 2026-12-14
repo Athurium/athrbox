@@ -72,9 +72,12 @@ probe = {
          "resetsAt": "2026-11-20T00:00:00Z", "sampledAt": zulu(NOW)},
         {"account": "a_9c8b7a6d", "agent": "codex", "window": "5h", "usedPct": 55,
          "resetsAt": "2026-11-17T04:10:00Z", "sampledAt": zulu(NOW)},
+        {"account": "a_2b3c4d5e", "agent": "opencode", "window": "30d", "usedPct": 57,
+         "resetsAt": "2026-12-08T00:00:00Z", "sampledAt": zulu(NOW)},
     ],
     "plans": [{"account": "a_1f2e3d4c", "agent": "claude-code", "plan": "Pro", "seenAt": zulu(NOW)},
-              {"account": "a_9c8b7a6d", "agent": "codex", "plan": "Plus", "seenAt": zulu(NOW)}],
+              {"account": "a_9c8b7a6d", "agent": "codex", "plan": "Plus", "seenAt": zulu(NOW)},
+              {"account": "a_2b3c4d5e", "agent": "opencode", "plan": "Go", "seenAt": zulu(NOW)}],
     "runtimes": [{"agent": "claude-code", "version": "2.1.326", "processes": 3, "activeSessions": 2},
                  {"agent": "codex", "version": "0.99.0", "processes": 1, "activeSessions": 1}],
     "git": [{"project": "p_4d5e6f708192", "remote": False, "commits": [
@@ -149,8 +152,17 @@ page = {
                      for i, p in enumerate([0, 6, 13, 21, 30, 38, 46, 55])]},
         {"account": "L", "agent": "codex", "window": "7d", "usedPct": 70,
          "resetsAt": "2026-11-20T00:00:00+09:00", "sampledAt": iso(NOW), "history": []},
+        {"account": "M", "agent": "opencode", "window": "7d", "usedPct": 28,
+         "resetsAt": "2026-11-24T09:00:00+09:00", "sampledAt": iso(NOW),
+         "history": [{"t": iso(NOW - timedelta(days=6 - i)), "usedPct": p}
+                     for i, p in enumerate([0, 4, 9, 15, 21, 25, 28])]},
+        {"account": "M", "agent": "opencode", "window": "30d", "usedPct": 57,
+         "resetsAt": "2026-12-08T09:00:00+09:00", "sampledAt": iso(NOW),
+         "history": [{"t": iso(NOW - timedelta(days=3 * (7 - i))), "usedPct": p}
+                     for i, p in enumerate([3, 12, 21, 30, 38, 45, 51, 57])]},
     ],
-    "plans": [{"account": "K", "agent": "claude-code", "plan": "Pro"}, {"account": "L", "agent": "codex", "plan": "Plus"}],
+    "plans": [{"account": "K", "agent": "claude-code", "plan": "Pro"}, {"account": "L", "agent": "codex", "plan": "Plus"},
+              {"account": "M", "agent": "opencode", "plan": "Go"}],
     "contributions": {"total": sum(x["count"] for x in days), "days": days},
     "activity": [
         {"t": "2026-11-17T10:12:00+09:00", "source": "github", "repo": "IT-Passport-Learning", "public": True,
@@ -216,7 +228,7 @@ ALLOW = {
     "activity[].repo": PUBLIC_REPOS,
     "activity[].branch": {"main", "dev"},           # branches of public repos, added automatically
 }
-CODES = {"A", "B", "C", "D", "V", "K", "L"}             # machine and account codes
+CODES = {"A", "B", "C", "D", "V", "K", "L", "M"}             # machine and account codes
 AUTHORS = {"hakupao"}                                   # config `authors` (S17 R09)
 HIDDEN = ["jobs"]
 KEYWORDS = ["ACME-42"]

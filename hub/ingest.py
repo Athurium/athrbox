@@ -189,8 +189,8 @@ def _agent(v):
 
 
 def _window(v):
-    if v not in ("5h", "7d"):
-        raise Rejected("window must be 5h or 7d")
+    if v not in ("5h", "7d", "30d"):
+        raise Rejected("window must be 5h, 7d or 30d")
     return v
 
 

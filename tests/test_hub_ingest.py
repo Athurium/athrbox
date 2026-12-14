@@ -63,6 +63,17 @@ class IngestTest(unittest.TestCase):
         with self.assertRaises(ingest.Rejected):
             ingest.apply(self.conn, "A", rep, NOW)
 
+    def test_quota_windows_are_the_contract_ones(self):
+        rep = report([("2026-11-17T01:00:00Z", 1)])
+        for window in ("5h", "7d", "30d"):
+            rep["quota"] = [{"account": "a_1", "agent": "opencode", "window": window, "usedPct": 4.5,
+                             "resetsAt": "2026-11-21T00:00:00Z", "sampledAt": "2026-11-17T01:00:00Z"}]
+            ingest.apply(self.conn, "A", rep, NOW)
+        self.assertEqual({w for (w,) in self.conn.execute("SELECT window FROM quota")}, {"5h", "7d", "30d"})
+        rep["quota"][0]["window"] = "1d"                                   # outside the contract
+        with self.assertRaises(ingest.Rejected):
+            ingest.apply(self.conn, "A", rep, NOW)
+
     def test_plans_keep_the_newest_observation_and_drop_odd_labels(self):
         rep = report([("2026-11-17T01:00:00Z", 1)])
         rep["plans"] = [{"account": "a_1", "agent": "codex", "plan": "Plus", "seenAt": "2026-11-12T00:00:00Z"},

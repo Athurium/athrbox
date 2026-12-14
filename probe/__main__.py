@@ -16,6 +16,9 @@ Config (TOML, optional; defaults shown):
     opencode_db = "~/.local/share/opencode/opencode.db"   # one database for all OpenCode sessions
     claude_quota_samples = []           # statusline tap output files (scripts/statusline-tap.sh)
     antigravity_quota_samples = []      # Antigravity statusline tap output (scripts/agy-statusline-tap.sh)
+    paseo_home = "~/.paseo"             # Paseo's home; its cached usage reports add quota for every
+                                        # agent it follows (empty string = collector off)
+    paseo_url = "ws://127.0.0.1:6767/ws"  # only when the daemon listens elsewhere
     account_salt = "athrBOX"           # use the same random value on every machine
     git_roots = []                      # directories holding repositories (one level deep)
     author_emails = []                  # only commits by these authors are reported
@@ -49,6 +52,7 @@ DEFAULTS = {"machine": "A", "tz": "Asia/Tokyo", "state": "~/.athrBOX/probe.sqlit
             "antigravity_roots": ["~/.gemini/antigravity-cli/conversations"],
             "opencode_db": "~/.local/share/opencode/opencode.db", "ssh_aliases": {},
             "claude_quota_samples": [], "antigravity_quota_samples": [], "account_salt": "athrBOX",
+            "paseo_home": "~/.paseo", "paseo_url": "ws://127.0.0.1:6767/ws",
             "pangolin_token_file": "",
             "hub_alert_url_file": "", "hub_alert_after": 2}
 EXIT_UNREACHABLE = 75                   # `push` could not reach the hub at all (EX_TEMPFAIL; not 3, Windows abort())
@@ -80,11 +84,16 @@ def cmd_scan(conn, cfg, args):
           f"{s['rows']} rows upserted, {n} unique requests, {time.time() - t0:.1f}s")
 
 
+def warn(message):
+    """One collector warning, with the prefix the other collectors use. Never a token or a label."""
+    print("warning:", message, file=sys.stderr)
+
+
 def build_report(conn, cfg, days, rebaseline=False):
     body = report.usage(conn, cfg["machine"], days=days, aliases=cfg["ssh_aliases"])
     if rebaseline:
         body["usage"]["rebaseline"] = True
-    body["quota"], body["plans"] = quota.collect_with_plans(cfg)
+    body["quota"], body["plans"] = quota.collect_with_plans(cfg, warn=warn)
     body["git"], used = local.git_activity(conn, cfg)
     body["projects"].update(used)
     body["runtimes"] = local.runtimes(cfg)

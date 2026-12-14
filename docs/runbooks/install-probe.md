@@ -71,6 +71,7 @@ hub_token_file = "~/.athrBOX/hub.token"
 # claude_roots / codex_roots / antigravity_roots default to ~/.claude/projects, ~/.codex/sessions
 # and ~/.gemini/antigravity-cli/conversations; opencode_db defaults to
 # ~/.local/share/opencode/opencode.db (one SQLite database for every OpenCode session)
+# paseo_home = "~/.paseo"                   # Paseo's cached quota reports; "" turns the collector off
 ```
 
 `account_salt` is a random string chosen once by the user and handed over separately. If two machines use different salts, the same project gets different ids on the hub and usage is split. Check by comparing the salt with the user, not by looking it up in the repository (it is not there).
@@ -114,7 +115,9 @@ Optional, macOS only: the Claude Code quota samples come from `scripts/statuslin
 
 Optional, macOS / Linux: Antigravity's quota windows and plan come the same way from `scripts/agy-statusline-tap.sh` (needs `jq` and `shasum` or `sha256sum`). Copy it next to the CLI config, wrap `statusLine.command` in `~/.gemini/antigravity-cli/settings.json` as `ATHRBOX_DATA=<dir> sh <copy of the tap> <original command>`, and set `antigravity_quota_samples = ["<dir>/antigravity_quota.jsonl"]`. Same rule: **ASK THE USER FIRST**, back the file up, rollback = restore the backup. The tap writes a sha256 of the login e-mail, never the e-mail. The new account's hash shows up as an `unnamed-account` warning on the private page; give it a code in hub `[accounts]` and in the public `codes`.
 
-OpenCode has **no quota tap and no quota card**: it exposes no quota windows, no plan field and no statusline hook (verified 2026-12-14 on opencode 2.5.1). Do not add one and do not borrow another agent's quota for it. The page shows only its usage, sessions and runtime row; that is the intended, honest degradation. Same for plans: there is no OpenCode plan source, so `plans` gets no OpenCode entry.
+OpenCode's quota windows (rolling 5-hour, weekly, monthly) and its plan come from Paseo, not from a tap: Paseo polls the vendor usage endpoint and caches the answer, and the probe reads that cache over Paseo's local WebSocket. Nothing to configure when Paseo runs on the same machine under `~/.paseo`; the collector is on by default and asks Paseo for no refresh, so it never causes a vendor API call and never touches vendor credentials. Set `paseo_home = ""` to turn it off, or `paseo_home = "<dir>"` when Paseo's home is elsewhere (`paseo_url` only when the daemon listens on another port). A machine without Paseo needs nothing: a missing home directory is silent. Verify with `python3 -m probe --config ~/.athrBOX/probe.toml report | python3 -c 'import json,sys; print(len(json.load(sys.stdin)["quota"]))'` — an OpenCode account with its `7d`/`30d` windows appears; a report whose cache Paseo has not refreshed for over an hour is skipped with a warning, as is any Paseo source that is not one of the four agents. The new account's hash shows up as an `unnamed-account` warning on the private page until it gets a code in hub `[accounts]` and the public `codes`.
+
+The Claude and Antigravity taps above stay as they are: Paseo's samples sit beside them and the newer one wins per window.
 
 ## 4. Schedule: every 15 minutes
 

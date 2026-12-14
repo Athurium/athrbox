@@ -156,7 +156,7 @@ class QuotaTest(unittest.TestCase):
             old = quota._read_json
             quota._read_json = lambda path: old(str(path).replace("~", home, 1))
             try:
-                q, plans = quota.collect_with_plans({"codex_roots": [home]}, now=1_800_000_000)
+                q, plans = quota.collect_with_plans({"codex_roots": [home], "paseo_home": ""}, now=1_800_000_000)
             finally:
                 quota._read_json = old
             self.assertEqual(q, [])
@@ -168,7 +168,7 @@ class QuotaTest(unittest.TestCase):
                     "accountUuid": "u-1", "planDisplayName": "Pro", "profileFetchedAt": odd}}))
                 quota._read_json = lambda path: old(str(path).replace("~", home, 1))
                 try:
-                    _, plans = quota.collect_with_plans({"codex_roots": [home]}, now=1_800_000_000)
+                    _, plans = quota.collect_with_plans({"codex_roots": [home], "paseo_home": ""}, now=1_800_000_000)
                 finally:
                     quota._read_json = old
                 self.assertEqual(plans[0]["seenAt"], "2027-01-15T08:00:00Z", odd)
@@ -203,7 +203,7 @@ class QuotaTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             p = self.agy_file(d, [(1_893_456_000, {"a": "h1", "p": "Google AI Pro", "q": {
                 "gemini-weekly": {"remaining_fraction": 0.5, "reset_time": "2030-01-07T00:00:00Z"}}})])
-            q, plans = quota.collect_with_plans({"codex_roots": [], "antigravity_quota_samples": [str(p)]}, now=1_893_456_100)
+            q, plans = quota.collect_with_plans({"codex_roots": [], "paseo_home": "", "antigravity_quota_samples": [str(p)]}, now=1_893_456_100)
             agy = [x for x in q if x["agent"] == "antigravity"]
             self.assertEqual([(x["account"], x["window"], x["usedPct"]) for x in agy], [(quota.account_code("h1", "athrBOX"), "7d", 50.0)])
             self.assertIn({"account": quota.account_code("h1", "athrBOX"), "agent": "antigravity", "plan": "Google AI Pro",
@@ -243,7 +243,7 @@ class QuotaTest(unittest.TestCase):
                          + json.dumps({"ts": 1e20, "sample": {"a": "h_y", "p": "Ultra", "q": {}}}) + "\n"
                          + json.dumps({"ts": 99_999_999_999, "sample": {"a": "h_z", "p": "Ultra", "q": {}}}) + "\n"
                          + json.dumps({"ts": t0 + 60, "sample": {"a": "h_real", "q": good["q"]}}) + "\n")
-            q, plans = quota.collect_with_plans({"codex_roots": [], "antigravity_quota_samples": [str(p)]}, now=t0 + 100)
+            q, plans = quota.collect_with_plans({"codex_roots": [], "paseo_home": "", "antigravity_quota_samples": [str(p)]}, now=t0 + 100)
             code = quota.account_code("h_real", "athrBOX")
             self.assertEqual({x["account"] for x in q if x["agent"] == "antigravity"}, {code})
             self.assertIn({"account": code, "agent": "antigravity", "plan": "Pro", "seenAt": "2030-01-01T00:00:00Z"}, plans)
