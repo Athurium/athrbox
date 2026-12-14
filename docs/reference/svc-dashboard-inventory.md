@@ -1,147 +1,147 @@
-# 参考项目页面清单：svc-dashboard（Mikata）
+# Reference project page inventory: svc-dashboard (Mikata)
 
-> 用途：AthuriumBox 设计参考。统计 https://svc.iamcheyan.com 公开快照包含的元素与功能。
-> 采集日期：2026-11-17。方法：Playwright 桌面 1440×900 与手机 390×844 逐页签、逐子页截图，对照源码 `static/index.html` / `static/app.js`。
-> 标记：🌐 公开快照可见 · 🔒 仅私有在线版有（快照里显示"请看在线版"或被隐藏） · ✏️ 写操作（快照里禁用）
+> Purpose: a design reference for AthuriumBox. It inventories the elements and features in the public snapshot at https://svc.iamcheyan.com.
+> Collection date: 2026-11-17. Method: Playwright screenshots at desktop 1440×900 and mobile 390×844, tab by tab and subpage by subpage, cross-checked against the source `static/index.html` / `static/app.js`.
+> Markers: 🌐 visible in the public snapshot · 🔒 only in the private online view (shown in the snapshot as "see the online view" or hidden) · ✏️ write operation (disabled in the snapshot)
 
-## 0. 全局框架
+## 0. Global frame
 
-| 元素 | 说明 |
+| Element | Description |
 |---|---|
-| 顶栏品牌 | Logo + 名称 "Mikata" + 主机名 "debian" + 在线绿点 |
-| 只读徽标 | "🔒 只读快照 ↗ 在线版"，点击跳私有实时版 |
-| 主导航 | 桌面：右上胶囊按钮；手机：底部毛玻璃 Tab 栏（带图标）。共 5 页：概览 / 活动 / Agent / 用量 / 服务 |
-| 语言切换 | AUTO / 中文 / English / 日本語（按 Accept-Language 自动） |
-| 深链 | `#cat=xxx&atab=yyy`，每个页签和子页都可以被书签和分享 |
-| 手机手势 | 下拉刷新、左右滑动切页、触感反馈、safe-area |
-| 全局弹层 | 通用对话框、toast 通知、底部抽屉（Agent 详情 / VM 详情 / Tmux 终端）、全屏轨迹详情页 |
-| 主题 | 浅色为主，卡片式布局，数字用等宽字体 |
+| Top-bar brand | Logo + name "Mikata" + hostname "debian" + green online dot |
+| Read-only badge | "🔒 Read-only snapshot ↗ online view"; clicking jumps to the private live view |
+| Main navigation | Desktop: a pill button at the top right; mobile: a frosted-glass tab bar at the bottom (with icons). 5 pages in total: Overview / Activity / Agent / Usage / Services |
+| Language switcher | AUTO / Chinese / English / Japanese (automatic via Accept-Language) |
+| Deep links | `#cat=xxx&atab=yyy`; every tab and subpage can be bookmarked and shared |
+| Mobile gestures | Pull-to-refresh, swipe left/right to change page, haptic feedback, safe-area |
+| Global overlays | Generic dialog, toast notifications, bottom drawer (Agent detail / VM detail / Tmux terminal), full-screen trajectory detail page |
+| Theme | Mostly light, card-based layout, numbers in a monospace font |
 
-## 1. 概览（首页）🌐
+## 1. Overview (home) 🌐
 
-从上到下：
+Top to bottom:
 
-1. **今日用量 KPI 条**（5 个大数字）：总请求数（成功率）· 预估总费用 · 总消耗 Token（输入/输出/推理拆分）· 缓存命中率 · 平均首字延迟。右上"更多"跳到用量页
-2. **GitHub 贡献热力图**：过去一年总贡献数，按周的方块矩阵，带图例，右上链接到 GitHub 主页
-3. **系统状态 5 卡**：负载（1/5/15 分钟）· CPU（使用率 · 核数）· 内存 · 磁盘（超阈值变黄）· 运行时长
-4. **负载 / CPU 趋势折线**：CPU / 内存 / swap / 负载 4 条线，24 个点。历史由发布器自己存，不依赖访客浏览器
-5. **虚拟机卡（PVE）**：每台 VM 一张卡，显示状态、节点、CPU、内存条、磁盘、IP（IP 已打码），可展开详情抽屉
-6. **四个入口卡**（2×2 网格），每张都有标题、计数和"查看全部 →"：
-   - 活动：最近 4 条提交（仓库标签 · 作者 · 相对时间 · 提交信息）
-   - Tmux：会话列表（名字 · 窗口数 · Agent/detached 标签）
-   - 服务：端口小磁贴（运行中 / 总端口数）
-   - Agent：每个 Agent 的额度进度条（5 小时 / 周额度、重置时间、百分比，颜色随余量变化）
+1. **Today's usage KPI strip** (5 big numbers): total requests (success rate) · estimated total cost · total tokens consumed (input/output/reasoning split) · cache hit rate · average time to first token. A "More" at the top right jumps to the Usage page
+2. **GitHub contribution heatmap**: total contributions over the past year, a week-by-week square matrix with a legend, linked to the GitHub profile at the top right
+3. **System status, 5 cards**: load (1/5/15 minutes) · CPU (utilization · core count) · memory · disk (turns yellow past a threshold) · uptime
+4. **Load / CPU trend line**: 4 lines for CPU / memory / swap / load, 24 points. The history is stored by the publisher itself, not dependent on the visitor's browser
+5. **Virtual machine cards (PVE)**: one card per VM, showing status, node, CPU, memory bar, disk, IP (IP masked), expandable into a detail drawer
+6. **Four entry cards** (2×2 grid), each with a title, a count and "View all →":
+   - Activity: the last 4 commits (repo label · author · relative time · commit message)
+   - Tmux: session list (name · window count · Agent/detached labels)
+   - Services: small port tiles (running / total ports)
+   - Agent: a quota progress bar per agent (5-hour / weekly quota, reset time, percentage, color changing with remaining headroom)
 
-## 2. 活动 🌐
+## 2. Activity 🌐
 
-页头："活动流：本地提交与 GitHub 动态合并时间线"。子页签有 3 个：
+Page header: "Activity feed: a merged timeline of local commits and GitHub activity". Three sub-tabs:
 
-### 2.1 活动记录
-- 过滤 chips（带计数）：全部 · Git 提交 · 含图片 · 已同步 GitHub · 本地未推 · Goal 完成 · Watchdog · 展开自动发布记录（自动发布的提交默认折叠，只留最新一条）
-- 按天分组的时间线："2026-11-17 · 今天（3 次变更）"
-- 每条事件卡：仓库彩色标签 · 分支 · 短哈希 · 状态标签（本地未推 / GitHub）· 标题 · 作者头像 · 绝对时间 + 相对时间 · 变更文件列表（M/A/D 标记，可"加载更多"）· "GitHub Diff ↗" 按钮
+### 2.1 Activity log
+- Filter chips (with counts): All · Git commits · With images · Synced to GitHub · Local unpushed · Goal completed · Watchdog · Expand auto-publish records (auto-published commits are collapsed by default, keeping only the newest one)
+- A timeline grouped by day: "2026-11-17 · Today (3 changes)"
+- Each event card: colored repo label · branch · short hash · status label (local unpushed / GitHub) · title · author avatar · absolute time + relative time · changed-file list (M/A/D markers, "Load more" available) · a "GitHub Diff ↗" button
 
-### 2.2 我的 PR
-- 说明：向别人仓库提交的 PR，每 5 分钟同步，按审核、CI、冲突归类
-- 搜索框 + 仓库下拉
-- 状态 chips：进行中 · 需我处理 · 等待审核 · 可合并 · 草稿 · 已合并 · 已关闭 · 全部
-- PR 卡：仓库#编号 · 日期 · 标题 ↗ · 审核状态 · CI 结果 · 是否冲突（标红）· +/− 行数 · 评论数
+### 2.2 My PRs
+- Description: PRs submitted to other people's repos, synced every 5 minutes, grouped by review, CI and conflicts
+- Search box + repo dropdown
+- Status chips: In progress · Needs my action · Awaiting review · Mergeable · Draft · Merged · Closed · All
+- PR card: repo#number · date · title ↗ · review status · CI result · conflict or not (in red) · +/− line count · comment count
 
-### 2.3 任务（事项清单与终端）
-- 二级切换：`<仓库> 事项`（GitHub Issues 当任务队列）/ Tmux 终端
-- 左右双栏：左边是列表（未关闭 / 已关闭 / 全部；每行有状态灯、标题、两行摘要），右边是详情
-- 公开版只显示标题和摘要 🔒，正文、评论和终端都要去在线版看
-- 在线版另有 ✏️：新建任务、派发给 Agent、停止、恢复、回信；阶段条；会话终端；执行时间线（对接 TaskHub 引擎，对话在 Telegram 里进行）
+### 2.3 Tasks (issue list and terminal)
+- Second-level toggle: `<repo> Issues` (GitHub Issues as a task queue) / Tmux terminal
+- Two columns: a list on the left (open / closed / all; each row has a status light, a title and a two-line summary) and details on the right
+- The public version shows only titles and summaries 🔒; the body, comments and terminal all require the online view
+- The online view also has ✏️: create a task, dispatch to an Agent, stop, resume, reply; a stage bar; a session terminal; an execution timeline (connected to the TaskHub engine, with the conversation happening in Telegram)
 
-## 3. Agent（智能体中枢）🌐
+## 3. Agent (agent hub) 🌐
 
-页头"运行时、进程活跃度、实时路由与模型检测"，右上有刷新按钮。子页签有 3 个：
+Page header "Runtimes, process activity, live routing and model detection", with a refresh button at the top right. Three sub-tabs:
 
-### 3.1 实时路由（Magpie 网关）
-- 路由拓扑图：客户端 → 网关(127.0.0.1:3425) → 多个上游候选（账号 · 模型 · 余量条 · 重置时间），当前命中的上游加粗框出
-- 路由策略文字说明（按余量和重置时间排序的规则）
-- 统计：请求数 · 改道次数 · Agent 收到的错误数
-- "最近一个请求是怎么路由的"：完整候选链 + 每个候选被跳过的原因
-- 账号打码开关
+### 3.1 Live routing (Magpie gateway)
+- Routing topology diagram: client → gateway (127.0.0.1:3425) → several upstream candidates (account · model · headroom bar · reset time), with the currently hit upstream outlined in bold
+- A textual description of the routing policy (rules sorting by headroom and reset time)
+- Stats: request count · reroute count · error count received by the Agent
+- "How the last request was routed": the full candidate chain + why each candidate was skipped
+- Account-masking toggle
 
-### 3.2 供应商与模型
-- 供应商列表：图标 · 名称 · 登录状态（账号已打码）· 模型数 · 能力图标 · 套餐（ChatGPT Plus / Free / SuperGrok 等）；未登录的灰显
+### 3.2 Providers and models
+- Provider list: icon · name · login state (account masked) · model count · capability icons · plan (ChatGPT Plus / Free / SuperGrok, etc.); logged-out ones are greyed
 
-### 3.3 运行时与环境
-- KPI 5 卡：已安装（12/13）· 活跃进程 · 活跃会话 · 模型网关数 · 额度预警数
-- 低额度预警横幅（红色）
-- 过滤 chips：全部 · 运行中 · 有会话 · 有额度 · 未安装
-- 每个 Agent 一个区块：名称 · 运行中(N) · 版本号 · 进程表（PID · CPU · 内存）· 会话列表（已打码）· "详情"按钮打开抽屉
-- 底部还有模型 / API 区和环境区
-- 涉及的 Agent：Oh My Pi、Hermes、Codex CLI、Antigravity(Gemini)、Claude Code、Grok、Cursor Agent、OpenCode、Copilot CLI、Kiro、Pi、MiMo 等
-- ✏️ 在线版：一键安装/卸载 Agent、刷新额度、1-token 测模型
+### 3.3 Runtimes and environment
+- 5 KPI cards: installed (12/13) · active processes · active sessions · model gateway count · quota warning count
+- Low-quota warning banner (red)
+- Filter chips: All · Running · Has sessions · Has quota · Not installed
+- One block per agent: name · running(N) · version · process table (PID · CPU · memory) · session list (masked) · a "Details" button that opens a drawer
+- At the bottom there are also a model / API section and an environment section
+- Agents involved: Oh My Pi, Hermes, Codex CLI, Antigravity (Gemini), Claude Code, Grok, Cursor Agent, OpenCode, Copilot CLI, Kiro, Pi, MiMo, etc.
+- ✏️ online view: one-click install/uninstall agent, refresh quota, test a model with 1 token
 
-## 4. 用量 🌐
+## 4. Usage 🌐
 
-页头"消费趋势、请求统计与 Magpie 用量明细"。子页签有 2 个：
+Page header "Spend trend, request stats and Magpie usage detail". Two sub-tabs:
 
-### 4.1 消费
-- 时间段：今日 · 近 7 天 · 近 30 天 · 全部，右侧显示更新时间
-- KPI 5 卡（和首页同一组）
-- 消费趋势折线（$ 按小时）
-- 智能体消耗分布：每个 Agent 的请求数 · 费用 · token（输入/输出）· 首字延迟 · 占比条
-- 模型调用与速率：每个模型的请求数 · 费用 · 供应商 · token · 速度（t/s）
-- 上游账号与配额池（账号已隐藏）
+### 4.1 Spend
+- Time range: Today · Last 7 days · Last 30 days · All, with the update time shown on the right
+- 5 KPI cards (the same group as the home page)
+- Spend trend line ($ by hour)
+- Agent consumption distribution: per agent, request count · cost · tokens (input/output) · time to first token · share bar
+- Model calls and rate: per model, request count · cost · provider · tokens · speed (t/s)
+- Upstream accounts and quota pool (accounts hidden)
 
-### 4.2 用量（额度看板）
-- 视图：概览 · 请求 · 会话 · 上下文；时间段：今天 / 24 小时 / 7 天 / 30 天 / 全部 / 自定义；自动刷新间隔；总花费
-- 每个供应商一张额度卡（瀑布流布局）：多个时间窗口的剩余百分比（5 小时 / 7 天 / 月 / 积分 / 余额 $）· 重置时间 · **配速**（实际消耗比匀速快多少或慢多少）· **剩余额度走势燃尽图**（实线是实际，虚线是匀速）· 按当前速度预计何时用完 · 多账号可展开
-- 工具条：走势周期、账号打码、已用/剩余切换
+### 4.2 Usage (quota board)
+- View: Overview · Requests · Sessions · Context; time range: Today / 24 hours / 7 days / 30 days / All / Custom; auto-refresh interval; total spend
+- One quota card per provider (masonry layout): remaining percentage for several windows (5 hours / 7 days / month / credits / balance $) · reset time · **pace** (how much faster or slower actual consumption is than an even burn) · a **burn-down chart of remaining quota** (solid line actual, dashed line even burn) · projected time to run out at the current rate · multiple accounts expandable
+- Toolbar: trend period, account masking, used/remaining toggle
 
-## 5. 服务 🌐（部分 🔒）
+## 5. Services 🌐 (partly 🔒)
 
-页头"查找服务、查看资源占用；管理、网络和日志各自独立"。子页签有 5 个：
+Page header "Find services, view resource usage; management, network and logs are each separate". Five sub-tabs:
 
-| 子页 | 内容 |
+| Sub-page | Content |
 |---|---|
-| 服务 🌐 | 搜索框 + 刷新；分类 chips：用户服务 / Web 服务 / Docker / 系统服务 / 已暂停 / 全部；按端口或内存排序；表格列：服务（状态灯 · 名称 · 类型标签 · 监听范围）· 端口 · 资源 · 详情。公开版里服务名被打成 "?" |
-| 管理 🔒✏️ | 受管 systemd 单元启停、暂停/恢复任意端口进程、用户服务重启、垃圾清理。快照里只显示"返回在线版" |
-| 网络 🔒 | Tailscale：本机节点卡、Serve 代理列表、已连设备 + ping、网络体检(netcheck)。快照里显示"请在在线版查看" |
-| 计划任务一览 🌐 | systemd timer + cron 合并成一张表：任务名 · 周期（人话化，例如"每 10min"）· 来源（watchdog / scheduled × user / system） |
-| 日志 🔒 | journal 系统日志，有级别筛选，每 15 秒自动刷新 |
+| Services 🌐 | Search box + refresh; category chips: user services / web services / Docker / system services / paused / all; sorted by port or memory; table columns: service (status light · name · type label · listen scope) · port · resource · detail. In the public version service names are replaced with "?" |
+| Management 🔒✏️ | Start/stop managed systemd units, pause/resume any port's process, restart user services, garbage cleanup. In the snapshot it only shows "Return to the online view" |
+| Network 🔒 | Tailscale: this machine's node card, Serve proxy list, connected devices + ping, network check (netcheck). In the snapshot it shows "View in the online view" |
+| Scheduled-jobs overview 🌐 | systemd timers + cron merged into one table: job name · period (in plain language, e.g. "every 10min") · source (watchdog / scheduled × user / system) |
+| Logs 🔒 | journal system logs, with level filtering, auto-refreshing every 15 seconds |
 
-## 6. 源码中有、但公开页没露出来的功能
+## 6. Features present in the source but not exposed on the public page
 
-- **Agent 操作轨迹**：每个仓库 14 天双行色块 + 13 类事件计数 + 500 条事件流 + 类别筛选（`#traj-view`，快照首页没有入口）
-- **Goal 卡片**：上下文体积警示、API 重试检测、进度清单、复制 resume 命令、⚡唤醒推进
-- **Tmux 终端抽屉**：实时画面、发送按键、新建或结束会话
-- 健康快检、网络测速、AI 清理
+- **Agent operation trajectory**: a 14-day two-row color block per repo + counts for 13 event classes + a 500-event stream + category filter (`#traj-view`, with no entry point on the snapshot home)
+- **Goal card**: context-size warning, API-retry detection, progress checklist, copy-resume-command, ⚡wake-and-advance
+- **Tmux terminal drawer**: live view, send keystrokes, create or end sessions
+- Quick health check, network speed test, AI cleanup
 
-## 7. 公开快照的脱敏策略（值得照抄的部分）
+## 7. The public snapshot's redaction strategy (the parts worth copying)
 
-- 账号、邮箱、会话名、命令行、工作目录：模糊块或 `[账号已隐藏]`
-- 内网 IP 改写成 127.0.0.1 或打码；IPv6 用 `****`
-- 服务名显示为 "?"；Issue 只公开标题和摘要
-- 密钥用约 25 类正则扫描，统一替换成 `******`
-- 写操作按钮全部隐藏，实时类面板改成"请看在线版"的占位文案
-- 每 10 分钟由 systemd timer 导出、脱敏、推到 gh-pages；内容没变就不推送
+- Accounts, emails, session names, command lines, working directories: blurred blocks or `[account hidden]`
+- Private-network IPs rewritten to 127.0.0.1 or masked; IPv6 uses `****`
+- Service names shown as "?"; issues expose only the title and summary
+- Secrets scanned with about 25 regex classes and uniformly replaced with `******`
+- All write-operation buttons hidden; real-time panels replaced with placeholder text like "see the online view"
+- Every 10 minutes a systemd timer exports, redacts and pushes to gh-pages; nothing is pushed while the content is unchanged
 
-## 8. 统计
+## 8. Statistics
 
-- 一级页签 5 个；二级子页 15 个（活动 3 · Agent 3 · 用量 2 · 服务 5 · 任务内 2）
-- 首页卡片约 15 张；全局弹层和抽屉 6 种
-- 数据源约 12 类：/proc 和 systemd、PVE、GitHub（贡献 / PR / Issues）、本地 git、Magpie 网关、各 Agent CLI 的额度、tmux、Tailscale、journal、cron、OMP/Codex 会话日志、watchdog 日志
+- 5 top-level tabs; 15 second-level subpages (Activity 3 · Agent 3 · Usage 2 · Services 5 · within Tasks 2)
+- About 15 cards on the home page; 6 kinds of global overlays and drawers
+- About 12 data-source classes: /proc and systemd, PVE, GitHub (contributions / PRs / Issues), local git, the Magpie gateway, each agent CLI's quota, tmux, Tailscale, journal, cron, OMP/Codex session logs, watchdog logs
 
-## 9. 采集 → 部署 → 显示 的链路（2026-11-17 读源码确认）
+## 9. The collect → deploy → display chain (confirmed by reading the source on 2026-11-17)
 
-- **单机单进程**：`dashboard.py` → `svcdash/main.py` 起一个 Python 标准库的 `ThreadingHTTPServer`，监听 `0.0.0.0:80`，作为 systemd 用户服务运行（MemoryMax 512M、CPUQuota 40%）。
-- **采集方式以"请求时现采"为主**：前端定时请求 `/api/sys`、`/api/repos`、`/api/runtimes`、`/api/tmux`、`/api/magpie/usage` 等约 40 个接口，handler 收到请求后当场调用对应模块（读 /proc、调 PVE API、跑 CLI 等），部分结果带缓存。
-- **只有两个独立的定时任务**：
-  - `svc-dashboard-activity.timer` 每 60 秒扫一次 git 仓库，提交事件写入缓存文件。
-  - `svc-dashboard-static-publish.timer` 每 10 分钟发布一次公开快照。
-- **私有视图**：就是这个在线服务本身，通过 Pangolin 的 SSO 资源访问。
-- **公开快照**（`scripts/publish_static_snapshot.sh`）：
-  1. 在进程内调用各采集模块，拿到一份完整快照；
-  2. `privacy.py` 按字段脱敏，把账号、命令、路径等**替换成**「[账号已隐藏]」之类的标记或 `******`；
-  3. 把数据作为 `BOOT_JSON` **内嵌进 HTML**，不另外发 JSON 文件；
-  4. 嵌入前用约 25 类正则再扫一遍密钥；
-  5. 发布脚本再用正则替换邮箱、内网 IP、挂载路径；
-  6. 对整个目录算 sha256，和上次一样就不推；
-  7. 在临时目录里 `git init`，生成一个只有一个提交的 gh-pages，然后 `push -f`。gh-pages 永远只有一个提交，历史里不会留下旧数据；
-  8. 推送前还有一道隐私 hook，按 $USER、家目录名、git 身份逐字节检查。
-- **模糊是替换后的占位文本再加样式**，源码注释明确写着「不做发布后模糊，CSS blur 在开发者工具里一键就能去掉，不能当隐私边界」，和 AthuriumBox §10.6 的规则一致。
+- **Single machine, single process**: `dashboard.py` → `svcdash/main.py` starts a standard-library Python `ThreadingHTTPServer` listening on `0.0.0.0:80`, running as a systemd user service (MemoryMax 512M, CPUQuota 40%).
+- **Collection is mostly "collect on request"**: the front end periodically requests about 40 endpoints such as `/api/sys`, `/api/repos`, `/api/runtimes`, `/api/tmux`, `/api/magpie/usage`; on receiving a request the handler calls the corresponding module on the spot (reads /proc, calls the PVE API, runs CLIs, etc.), with some results cached.
+- **Only two independent scheduled jobs**:
+  - `svc-dashboard-activity.timer` scans git repos every 60 seconds and writes commit events to a cache file.
+  - `svc-dashboard-static-publish.timer` publishes the public snapshot every 10 minutes.
+- **Private view**: the online service itself, accessed through a Pangolin SSO resource.
+- **Public snapshot** (`scripts/publish_static_snapshot.sh`):
+  1. call each collection module in-process to get a complete snapshot;
+  2. `privacy.py` redacts per field, **replacing** accounts, commands, paths and so on with markers like `[account hidden]` or `******`;
+  3. embed the data as `BOOT_JSON` **into the HTML**, without sending a separate JSON file;
+  4. before embedding, scan once more for secrets with about 25 regex classes;
+  5. the publish script then replaces emails, private-network IPs and mount paths with regexes;
+  6. compute a sha256 of the whole directory and skip the push if it matches the last one;
+  7. `git init` in a temporary directory, generate a gh-pages with a single commit, then `push -f`. gh-pages always has exactly one commit, so no old data is left in history;
+  8. before pushing there is also a privacy hook that checks byte by byte against $USER, the home-directory name and the git identity.
+- **Blur is a placeholder text substituted beforehand plus styling**; a source comment states explicitly "no post-publish blur: CSS blur can be removed in one click in dev tools and must not be a privacy boundary", consistent with the rule in AthuriumBox §10.6.

@@ -16,7 +16,7 @@ SHRINK = 0.95
 MAX_INT = 2 ** 53
 OTHER = "p_other"
 AGENTS = ("claude-code", "codex", "antigravity", "opencode")   # CONTRACT §0; hub/page.py keeps the same order
-PLAN = re.compile(r"[A-Za-z0-9][A-Za-z0-9 .+-]{0,39}")   # plan display names (CONTRACT §1.1 "套餐")
+PLAN = re.compile(r"[A-Za-z0-9][A-Za-z0-9 .+-]{0,39}")   # plan display names (CONTRACT §1.1 "Plans")
 
 
 class Rejected(Exception):

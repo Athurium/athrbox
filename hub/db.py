@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS quota (
   account TEXT, agent TEXT, window TEXT, sampled_at TEXT, used_pct REAL, resets_at TEXT, machine TEXT,
   PRIMARY KEY (account, agent, window, sampled_at)
 );
--- Subscription plan per quota account (CONTRACT §1.1 "套餐"). Added without a schema bump, like
+-- Subscription plan per quota account (CONTRACT §1.1 "Plans"). Added without a schema bump, like
 -- commit_files. seen: when a probe observed it (epoch); the newest observation wins, not the last report.
 CREATE TABLE IF NOT EXISTS plans (account TEXT, agent TEXT, plan TEXT, seen REAL, PRIMARY KEY (account, agent));
 CREATE TABLE IF NOT EXISTS runtimes (
