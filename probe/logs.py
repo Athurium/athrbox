@@ -1,9 +1,10 @@
-"""Parse Claude Code, Codex and Antigravity transcripts into de-duplicated request rows (PLAN §4).
+"""Parse Claude Code, Codex, Antigravity and OpenCode transcripts into de-duplicated request rows (PLAN §4).
 
 JSONL files are read incrementally: each file remembers how many bytes were consumed, and
 only complete lines are parsed. A file that shrank or was replaced is re-read from 0;
 its requests are idempotent upserts keyed by message / response id, so re-reading is safe.
-Antigravity keeps one SQLite database per conversation; a changed database is read whole.
+Antigravity keeps one SQLite database per conversation and OpenCode one database for the
+whole machine; a changed database is read whole.
 """
 import json
 import os
@@ -303,12 +304,12 @@ def _db_stat(path):
 _CHANGED = object()
 
 
-def _read_copy(path, born, seen):
+def _read_copy(path, born, seen, rows=None, prefix="athrBOX-agy-"):
     """Rows of a copy of the database and its log, taken in a scratch directory: opening the original,
     even read-only, makes SQLite create -wal / -shm files beside it. _CHANGED when the files changed or
     could not be copied (a checkpoint between the two copies would mix states): try again. Raises
-    sqlite3.Error when the copy is not a conversation database."""
-    with tempfile.TemporaryDirectory(prefix="athrBOX-agy-", ignore_cleanup_errors=True) as tmp:
+    sqlite3.Error when the copy is not a conversation database. `rows` is the reader of one connection."""
+    with tempfile.TemporaryDirectory(prefix=prefix, ignore_cleanup_errors=True) as tmp:
         dst = Path(tmp) / "c.db"
         try:
             shutil.copyfile(path, dst)
@@ -321,7 +322,7 @@ def _read_copy(path, born, seen):
             return _CHANGED
         db = sqlite3.connect(dst, timeout=5)
         try:
-            return list(antigravity_rows(db, path.stem, born))
+            return list(rows(db) if rows else antigravity_rows(db, path.stem, born))
         finally:
             db.close()
 
@@ -373,6 +374,119 @@ def scan_antigravity(conn, roots, stats, warn=None):
     conn.commit()
 
 
+# ---------------------------------------------------------------------------- OpenCode
+# OpenCode CLI (~/.local/share/opencode/opencode.db, WAL mode) keeps every message of every session
+# in one database. session_message rows of type 'assistant' carry the model and token counts as JSON
+# in `data`; the working directory is on session_v2. Read off a real database (2026-12-14, opencode
+# 2.5.1). A row without a `tokens` object is not a model call (and is skipped): ~4% of the assistant
+# rows are like that.
+#   data.time.created: epoch milliseconds, data.model.id: model, data.tokens:
+#   {input, output, reasoning, cache: {read, write}}
+def _oc_ts(v):
+    """Epoch milliseconds -> the ISO form the other scanners use (None for a missing or impossible time)."""
+    if not isinstance(v, int) or isinstance(v, bool) or not 0 < v < 32503680000000:
+        return None
+    try:
+        dt = datetime.fromtimestamp(v / 1000, timezone.utc)
+    except (OverflowError, OSError, ValueError):
+        return None
+    return dt.strftime("%Y-%m-%dT%H:%M:%S.") + f"{dt.microsecond // 1000:03d}Z"
+
+
+def _oc_model(model):
+    """The base model id, checked like Antigravity's: an id the format does not allow becomes "other"
+    rather than arbitrary text leaving the machine."""
+    m = _base_model(model.get("id") if isinstance(model, dict) else None)
+    return m if _MODEL_ID.fullmatch(m) else "other"
+
+
+def _oc_row(mid, session, cwd, born, data):
+    if not isinstance(data, str) or not isinstance(mid, str) or not mid:
+        return None
+    try:
+        d = json.loads(data)
+    except ValueError:
+        return None
+    if not isinstance(d, dict):
+        return None
+    tk = d.get("tokens")
+    if not isinstance(tk, dict):
+        return None
+    t = d.get("time") if isinstance(d.get("time"), dict) else {}
+    ts = _oc_ts(t.get("created"))
+    if ts is None:
+        return None
+    cache = tk.get("cache") if isinstance(tk.get("cache"), dict) else {}
+    tok = [_int(tk.get("input")), _int(tk.get("output")), _int(cache.get("read")),
+           _int(cache.get("write")), _int(tk.get("reasoning"))]
+    if any(v >= _MAX for v in tok):
+        return None
+    inp, out, cr, cw, think = tok
+    session = str(session)[:200] if session else None
+    return _row("o:" + mid[:200], "opencode", ts, _oc_model(d.get("model")),
+                session, cwd, born, inp, out, cr, cw, 0, think)
+
+
+def opencode_rows(db, born):
+    """Request rows of the one OpenCode database (an open sqlite3 connection)."""
+    for mid, sid, directory, data in db.execute(
+            "SELECT m.id, m.session_id, s.directory, m.data FROM session_message m "
+            "LEFT JOIN session_v2 s ON s.id = m.session_id "
+            "WHERE m.type = 'assistant' AND m.data LIKE '%\"tokens\"%'").fetchall():
+        r = _oc_row(mid, sid, directory, born, data)
+        if r is not None:
+            yield r
+
+
+def scan_opencode(conn, db_path, stats, warn=None):
+    """The single OpenCode database, read like one Antigravity conversation: a copy with its log,
+    skipped until the database or its log changes. A database that cannot be read is noted once per
+    change (warn) and not copied again until it changes."""
+    warn = warn or (lambda m: print("warning:", m, file=sys.stderr))
+    path = Path(db_path).expanduser()
+    if not path.is_file():
+        return
+    stats["files"] += 1
+    known = {r[0]: r[1:] for r in conn.execute("SELECT path, mtime, size FROM files WHERE agent = 'opencode'")}
+    key, batch = str(path), _CHANGED
+    try:
+        st_, mtime, size = _db_stat(path)
+    except OSError:
+        return
+    if known.get(key) == (mtime, size):
+        return                                 # unchanged
+    for _ in range(3):                         # a live session may write while the database is copied
+        born = _born(st_)
+        try:
+            batch = _read_copy(path, born, (mtime, size),
+                               rows=lambda db: opencode_rows(db, born), prefix="athrBOX-oc-")
+        except Exception as e:                 # never let one odd database stop the whole report
+            warn(f"opencode: {path.name} not read ({type(e).__name__})")
+            batch = []
+        if batch is not _CHANGED:
+            break
+        try:                                   # the copy caught a write: note the new state and retry
+            st_, mtime, size = _db_stat(path)
+        except OSError:
+            return
+    if batch is None:
+        return
+    if batch is _CHANGED:
+        warn(f"opencode: {path.name} kept changing while copied; next scan")
+        return
+    if batch:
+        conn.executemany(state.UPSERT, batch)
+    conn.execute(
+        "INSERT INTO files(path, agent, mtime, size, offset, born, state) VALUES(?,?,?,?,?,?,?) "
+        "ON CONFLICT(path) DO UPDATE SET mtime=excluded.mtime, size=excluded.size, "
+        "offset=excluded.offset, born=excluded.born, state=excluded.state",
+        (key, "opencode", mtime, size, size, born, None))
+    stats["read"] += 1
+    stats["bytes"] += size
+    stats["rows"] += len(batch)
+    conn.commit()
+
+
 # ---------------------------------------------------------------------------- scanning
 def _files(roots):
     for root in roots:
@@ -381,7 +495,7 @@ def _files(roots):
             yield from root.rglob("*.jsonl")
 
 
-def scan(conn, claude_roots, codex_roots, progress=None, antigravity_roots=()):
+def scan(conn, claude_roots, codex_roots, progress=None, antigravity_roots=(), opencode_db=None):
     """Bring the requests table up to date. Returns counters."""
     stats = {"files": 0, "read": 0, "bytes": 0, "rows": 0}
     known = {r[0]: r[1:] for r in conn.execute("SELECT path, mtime, size, offset, state FROM files")}
@@ -441,6 +555,8 @@ def scan(conn, claude_roots, codex_roots, progress=None, antigravity_roots=()):
                     progress(stats)
     conn.commit()
     scan_antigravity(conn, antigravity_roots, stats)
+    if opencode_db:
+        scan_opencode(conn, opencode_db, stats)
     return stats
 
 

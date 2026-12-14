@@ -170,7 +170,7 @@
  {
   "file": "block-hidden-not-empty.json",
   "expect": "block",
-  "reason": "hidden block tailnet",
+  "reason": "hidden block jobs",
   "why": "rule 7: hidden block still has rows"
  },
  {
@@ -224,8 +224,8 @@
  {
   "file": "block-config-hidden-missing.json",
   "expect": "block",
-  "reason": "config hides tailnet",
-  "why": "config hides tailnet but the page does not list it"
+  "reason": "config hides jobs",
+  "why": "config hides jobs but the page does not list it"
  },
  {
   "file": "block-local-public-branch.json",
@@ -1011,7 +1011,7 @@
   "file": "block-html-ip.html",
   "expect": "block",
   "reason": "ipv4",
-  "why": "pattern: tailnet IP anywhere"
+  "why": "pattern: CGNAT IP anywhere"
  },
  {
   "file": "block-html-ip-sentence-end.html",

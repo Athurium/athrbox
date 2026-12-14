@@ -3,8 +3,9 @@ import sqlite3
 import time
 from pathlib import Path
 
-SCHEMA_VERSION = "4"   # bump on any change to an existing table; an older database refuses to open (no silent breakage).
+SCHEMA_VERSION = "5"   # bump on any change to an existing table; an older database refuses to open (no silent breakage).
                        # A new table (CREATE TABLE IF NOT EXISTS) needs no bump: a live database just gains it.
+                       # v5 drops the removed device-list table: a v4 database could keep stale rows of it.
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS machines (
@@ -64,7 +65,6 @@ CREATE TABLE IF NOT EXISTS machine_stats (
 CREATE TABLE IF NOT EXISTS container_stats (machine TEXT, name TEXT, cpu REAL, mem REAL, PRIMARY KEY (machine, name));
 CREATE TABLE IF NOT EXISTS container_state (machine TEXT, name TEXT, status TEXT, PRIMARY KEY (machine, name));
 CREATE TABLE IF NOT EXISTS monitors (id TEXT PRIMARY KEY, name TEXT, machine TEXT, status TEXT, uptime24 REAL);
-CREATE TABLE IF NOT EXISTS tailnet (name TEXT PRIMARY KEY, os TEXT, online INTEGER, last_seen TEXT);
 CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
 CREATE TABLE IF NOT EXISTS warnings (t REAL, machine TEXT, kind TEXT, detail TEXT);
 """

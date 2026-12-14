@@ -134,7 +134,7 @@
 - **只有两个独立的定时任务**：
   - `svc-dashboard-activity.timer` 每 60 秒扫一次 git 仓库，提交事件写入缓存文件。
   - `svc-dashboard-static-publish.timer` 每 10 分钟发布一次公开快照。
-- **私有视图**：就是这个在线服务本身，家里局域网或 tailnet 能直接访问。
+- **私有视图**：就是这个在线服务本身，通过 Pangolin 的 SSO 资源访问。
 - **公开快照**（`scripts/publish_static_snapshot.sh`）：
   1. 在进程内调用各采集模块，拿到一份完整快照；
   2. `privacy.py` 按字段脱敏，把账号、命令、路径等**替换成**「[账号已隐藏]」之类的标记或 `******`；

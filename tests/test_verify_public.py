@@ -59,7 +59,7 @@ class GateCliTest(unittest.TestCase):
             misspelt = Path(d) / "terms2.json"
             misspelt.write_text(json.dumps({"term": ["x"]}), encoding="utf-8")
             unknown_cfg = Path(d) / "c.toml"
-            unknown_cfg.write_text('hiden = ["tailnet"]\n', encoding="utf-8")
+            unknown_cfg.write_text('hiden = ["jobs"]\n', encoding="utf-8")
             clash_cfg = Path(d) / "c2.toml"
             clash_cfg.write_text('codes = ["owl"]\n', encoding="utf-8")
             terms = RT / "context" / "terms.json"
@@ -403,7 +403,7 @@ class GateCliTest(unittest.TestCase):
     def test_default_config_requires_prefix_only_private_titles(self):
         with tempfile.TemporaryDirectory() as d:
             cfg = Path(d) / "public.toml"                     # no privateTitles: the default applies
-            cfg.write_text('githubOwners = ["example-owner"]\nhidden = ["tailnet"]\nbranchFragments = ["example-owner"]\n'
+            cfg.write_text('githubOwners = ["example-owner"]\nhidden = ["jobs"]\nbranchFragments = ["example-owner"]\n'
                            '[allow]\n"services[].name" = ["gitea"]\n', encoding="utf-8")
             page = json.loads((RT / "samples" / "pass-minimal.json").read_text(encoding="utf-8"))
             terms, ctx = RT / "context" / "terms.json", RT / "context" / "private.json"

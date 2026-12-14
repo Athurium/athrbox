@@ -129,7 +129,7 @@ function normalize(raw){
     generatedAt: str(g.generatedAt), tz: str(g.tz), pricingVersion: str(g.pricingVersion),
     hidden: new Set(Array.isArray(g.hidden) ? g.hidden : []),
     today: {...normDay({...td, date: ''}), hourly: Array.isArray(td.hourly) ? arr(td.hourly).map(h => ({hour: num(h.hour), requests: num(h.requests), costUsd: num(h.costUsd)})) : null},
-    trend: arr(g.trend).map(d => { const cu = obj(d.costUsd); return {date: str(d.date) || '', cc: num(cu['claude-code']), cx: num(cu.codex), ag: num(cu.antigravity)}; }),
+    trend: arr(g.trend).map(d => { const cu = obj(d.costUsd); return {date: str(d.date) || '', cc: num(cu['claude-code']), cx: num(cu.codex), ag: num(cu.antigravity), oc: num(cu.opencode)}; }),
     quota: arr(g.quota).map(q => ({account: q.account == null ? '' : String(q.account), agent: str(q.agent) || 'claude-code', window: str(q.window) || '7d',
       usedPct: num(q.usedPct), resetsAt: str(q.resetsAt), sampledAt: str(q.sampledAt), history: arr(q.history).map(h => ({t: str(h.t), usedPct: num(h.usedPct)})).filter(h => h.t)})),
     /* private only (CONTRACT §2 plans): the subscription plan per quota account */
@@ -153,7 +153,6 @@ function normalize(raw){
       uptimePct24h: numOrNull(s.uptimePct24h), cpuPct: numOrNull(s.cpuPct), memBytes: numOrNull(s.memBytes)})),
     runtimes: arr(g.runtimes).map(r => ({machine: r.machine == null ? '?' : String(r.machine), agent: str(r.agent) || 'other', version: str(r.version),
       processes: num(r.processes), activeSessions: num(r.activeSessions), stale: r.stale === true})),
-    tailnet: arr(g.tailnet).map(d => ({name: text(d.name), os: str(d.os), online: d.online === true, lastSeen: str(d.lastSeen)})),
     jobs: arr(g.jobs).map(j => ({name: text(j.name), machine: str(j.machine), lastRun: str(j.lastRun), lastSuccess: str(j.lastSuccess), ok: j.ok === true})),
     /* provisional detail blocks (CONTRACT §2.2): null when absent, e.g. in the public snapshot */
     usageDays: Array.isArray(g.usageDays) ? arr(g.usageDays).map(normDay) : null,
@@ -167,7 +166,7 @@ function normalize(raw){
   if(!D.trend.length && D.ok){
     const today = D.generatedAt ? D.generatedAt.slice(0, 10) : '';
     const ba = Object.fromEntries(D.today.byAgent.map(a => [a.agent, a.costUsd]));
-    D.trend = [{date: today, cc: num(ba['claude-code']), cx: num(ba.codex), ag: num(ba.antigravity)}];
+    D.trend = [{date: today, cc: num(ba['claude-code']), cx: num(ba.codex), ag: num(ba.antigravity), oc: num(ba.opencode)}];
   }
   return D;
 }
@@ -285,7 +284,8 @@ G.repoTag = r => typeof r === 'string' ? bd(esc(r), '', true, `color:${G.hue(r)}
 /* the agents in display order: name, short name, text class, chart colour, key in D.trend */
 G.AGENTS = [{id: 'claude-code', label: 'Claude Code', short: 'Claude', cls: 'c-fg', col: BLUE, k: 'cc'},
   {id: 'codex', label: 'Codex', short: 'Codex', cls: 'c-or', col: OR, k: 'cx'},
-  {id: 'antigravity', label: 'Antigravity', short: 'Agy', cls: 'c-ag', col: AGC, k: 'ag'}];
+  {id: 'antigravity', label: 'Antigravity', short: 'Agy', cls: 'c-ag', col: AGC, k: 'ag'},
+  {id: 'opencode', label: 'OpenCode', short: 'OC', cls: 'c-vio', col: VIO, k: 'oc'}];
 const AGI = a => G.AGENTS.find(x => x.id === a);
 G.AG = a => AGI(a) ? AGI(a).label : esc(a);
 G.agCls = a => AGI(a) ? AGI(a).cls : 'c-dim';   /* an agent this page does not know yet: neutral */
@@ -425,7 +425,7 @@ function art(){
   const cc = req('claude-code'), cx = req('codex'), share = cc + cx ? cc / (cc + cx) : 1;
   const date = F.localDate(D.generatedAt) || (/^\d{4}-\d{2}-\d{2}/.test(D.generatedAt || '') ? D.generatedAt.slice(0, 10) : '');
   const qa = Q.get('art'), pick = /^\d{1,2}$/.test(qa || '') && lib.ENABLED.includes(+qa) ? +qa : null;
-  const A = lib.create(cv, {tok: totTok, share, trend: D.trend.map(d => d.cc + d.cx + d.ag), cache: totTok > 0 ? TD.cacheHitRate : 1}, {date, art: pick});
+  const A = lib.create(cv, {tok: totTok, share, trend: D.trend.map(d => d.cc + d.cx + d.ag + d.oc), cache: totTok > 0 ? TD.cacheHitRate : 1}, {date, art: pick});
   if(!A) return null;
   const nn = String(A.id).padStart(2, '0');
   G.capText = () => {

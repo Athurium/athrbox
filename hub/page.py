@@ -25,7 +25,7 @@ from probe import pricing
 from . import db
 
 UTC = timezone.utc
-AGENTS = ("claude-code", "codex", "antigravity")
+AGENTS = ("claude-code", "codex", "antigravity", "opencode")
 STALE = 15 * 60                       # seconds without a probe report before runtimes go grey
 TREND_DAYS = 30
 DETAIL_DAYS = 90                      # usageDays and code.commits
@@ -479,8 +479,6 @@ def build(conn, cfg, now=None):
                     "SELECT machine, agent, version, processes, active FROM runtimes ORDER BY machine, agent")]
     jobs = [{"name": n, "machine": m, "lastRun": iso(lr), "lastSuccess": iso(ls), "ok": bool(ok)}
             for m, n, lr, ls, ok in conn.execute("SELECT machine, name, last_run, last_success, ok FROM jobs ORDER BY machine, name")]
-    tailnet = [{"name": n, "os": o, "online": bool(on), "lastSeen": iso(ls)}
-               for n, o, on, ls in conn.execute("SELECT name, os, online, last_seen FROM tailnet ORDER BY name")]
     quota = _quota(conn, cfg, iso, warnings)
     machines = _machines(conn, cfg, now_ts, iso, _today_by_machine(conn, tz, today), warnings)
     for t, m, kind, detail in conn.execute(
@@ -512,7 +510,6 @@ def build(conn, cfg, now=None):
         "machines": machines,
         "services": _services(conn, cfg),
         "runtimes": runtimes,
-        "tailnet": tailnet,
         "jobs": jobs,
         "hidden": [],
         # provisional detail blocks (CONTRACT §2.2): private only until the exporter allowlists them

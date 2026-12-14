@@ -46,7 +46,7 @@ class ConcurrentFirstOpen(unittest.TestCase):
 
 
 class ExistingDatabase(unittest.TestCase):
-    def test_schema_4_database_without_commit_files_opens_and_gains_it(self):
+    def test_older_database_without_commit_files_opens_and_gains_it(self):
         """S17 R09 adds commit_files with CREATE TABLE IF NOT EXISTS and no schema bump: a live
         database from before opens as is, keeps its rows, and has the new table afterwards."""
         from hub import db
@@ -62,6 +62,19 @@ class ExistingDatabase(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT id FROM machines").fetchall(), [("A",)])
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM commit_files").fetchone()[0], 0)
             conn.close()
+
+    def test_previous_schema_version_refuses_to_open(self):
+        """v5 drops a table a v4 database may still hold rows in, so v4 is not opened silently
+        (db.py's convention: a bump on any change to an existing table)."""
+        from hub import db
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "hub.sqlite")
+            conn = db.connect(path)
+            db.put(conn, "schema_version", "4")
+            conn.commit()
+            conn.close()
+            with self.assertRaises(SystemExit):
+                db.connect(path)
 
 
 if __name__ == "__main__":

@@ -714,9 +714,9 @@
     [
      "set",
      [
-      "tailnet",
+      "jobs",
       0,
-      "lastSeen"
+      "lastSuccess"
      ],
      null
     ],
@@ -1048,7 +1048,7 @@
    "kind": "dir",
    "index": "<script src=\"data.js\"></script>",
    "files": {
-    "data.js": "window.GB.machines[0].label = \"heron-host\"; window.GB.tailnet=[{\"name\":\"heron-tab\"}];"
+    "data.js": "window.GB.machines[0].label = \"heron-host\"; window.GB.notes=[{\"name\":\"heron-tab\"}];"
    }
   },
   {
@@ -1616,7 +1616,7 @@
    "source": "atk5.py",
    "kind": "html",
    "head": "",
-   "body": "<script><!--<script></script>\nwindow.GB.tailnet=[{\"name\":\"heron-tab\"}];</script>",
+   "body": "<script><!--<script></script>\nwindow.GB.notes=[{\"name\":\"heron-tab\"}];</script>",
    "dataReplace": null,
    "why": ""
   },
@@ -1645,7 +1645,7 @@
    "source": "atk5.py",
    "kind": "html",
    "head": "",
-   "body": "<script>window[\"G\"+\"B\"].tailnet=[{\"name\":\"heron-tab\"}]</script>",
+   "body": "<script>window[\"G\"+\"B\"].notes=[{\"name\":\"heron-tab\"}]</script>",
    "dataReplace": null,
    "why": ""
   },
@@ -1654,7 +1654,7 @@
    "source": "atk5.py",
    "kind": "html",
    "head": "",
-   "body": "<script>self.G\\u0042.tailnet=[{\"name\":\"heron-tab\"}]</script>",
+   "body": "<script>self.G\\u0042.notes=[{\"name\":\"heron-tab\"}]</script>",
    "dataReplace": null,
    "why": ""
   },
@@ -1663,7 +1663,7 @@
    "source": "atk5.py",
    "kind": "html",
    "head": "",
-   "body": "<script>window.\\u0047B.tailnet=[{\"name\":\"heron-tab\"}]</script>",
+   "body": "<script>window.\\u0047B.notes=[{\"name\":\"heron-tab\"}]</script>",
    "dataReplace": null,
    "why": ""
   },
@@ -1672,7 +1672,7 @@
    "source": "atk5.py",
    "kind": "html",
    "head": "",
-   "body": "<svg><script>window.GB.tailnet=[]</script></svg>",
+   "body": "<svg><script>window.GB.notes=[]</script></svg>",
    "dataReplace": null,
    "why": ""
   },

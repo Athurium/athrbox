@@ -1,41 +1,32 @@
 # Install the Beszel agent
 
-Machines: A, B, D. The Beszel hub already runs on the deploy host and lists only the deploy host and its VM today. The AthuriumBox hub reads it through a read-only account (`[beszel]` in `hub.toml`), and keeps only systems named in `[beszel.map]`.
+The Beszel hub runs on **athr-rp-02** (SG). The AthuriumBox hub on athr-rp-03 reads it through a read-only account (`[beszel]` in `hub.toml`) and keeps only systems named in `[beszel.map]`.
+
+Install an agent on the machines whose CPU, memory and disk graphs you want on the page: rp-01, rp-02 itself, rp-03, rp-04m, rp-05 and rp-07D are the current hosts. **probe-only machines need no agent**: athr-rp-05 is the only probe today and may also run an agent, but the probe alone is enough for it to appear (without system stats). There is no off-LAN work machine in this setup any more, so the old "hub cannot reach the agent" decision does not apply.
+
+Connection direction: agents dial the Beszel hub on rp-02 (WebSocket mode in current Beszel) instead of the hub reaching into each machine. That keeps working across providers without inbound firewall rules; when an agent is off rp-02's network, the Beszel hub can itself be exposed through Pangolin as a resource on rp-02's site — the agent then dials that public URL. Do not publish a raw Beszel port on rp-02.
 
 Check the exact commands and options against the current Beszel documentation before running: the agent options and the connection modes have changed between releases. Everything here is an external change: **ASK THE USER FIRST**.
 
-## Open decision (S13, not decided yet): connection direction
-
-By default the Beszel hub connects **to** each agent (SSH-based, agent listens on a TCP port). That works for machines on the same LAN as the Beszel hub (A, D). Machine B is off the LAN, so the hub cannot reach it directly. Options, pick one with the user before installing on B:
-
-| Option | Idea | Cost |
-|---|---|---|
-| 1. Hub to agent over the tailnet | Beszel hub (or the host/VM it runs on) is on the tailnet and adds B by its tailnet address | The Beszel hub's network must be able to use the tailnet: Tailscale on the VM host, or a subnet router. Touches the deploy host. |
-| 2. Agent to hub (WebSocket mode, newer Beszel) | The agent dials the hub using a hub URL and a token; no inbound port on B | The hub URL must be reachable from B: expose the Beszel hub into the tailnet (for example a second `tailscale serve` target). Touches the deploy host. |
-| 3. Skip B in Beszel | B reports only through the probe; no CPU/memory graphs for B | No infrastructure change; B appears without system stats. |
-
-Until the user decides: install on A and D with the default direction, and do **not** install on B.
-
 ## 1. Add the system in the Beszel hub (ASK THE USER FIRST)
 
-In the Beszel hub UI (admin account, which is the user's), choose "Add system", enter a name, and copy the generated public key (and token if the version shows one). The name must equal the left-hand side of the matching `[beszel.map]` entry in the AthuriumBox `hub.toml`; the right-hand side is this machine's code.
+In the Beszel hub UI on rp-02 (admin account, which is the user's), choose "Add system", enter a name, and copy the generated public key (and token if the version shows one). The name must equal the left-hand side of the matching `[beszel.map]` entry in the AthuriumBox `hub.toml`; the right-hand side is that machine's code.
 
 ## 2. Install the agent
 
 Follow the "Add system" dialog of the user's Beszel version, which shows the exact command for this OS. Typical forms:
 
-- macOS / Linux: the one-line install script or a binary run as a launchd/systemd service; or a container (`henrygd/beszel-agent`) on Linux.
-- Windows: the installer script for Windows or the binary run as a service.
-
-Keep the agent's port reachable only from the Beszel hub (host firewall or LAN scope); do not forward it on a router.
+- Linux: the one-line install script or a binary run as a systemd service; or a container (`henrygd/beszel-agent`) on a Docker host. This includes rp-01, rp-02, rp-03, rp-04m and rp-07D.
+- macOS / Windows: the app's installer or the binary run as a service, if one of those hosts is ever added.
+- The agent needs outbound access to the Beszel hub URL (rp-02, or its Pangolin FQDN).
 
 **Verify**
-- Agent side: the service is running (`launchctl list | grep -i beszel` on macOS; `Get-Service *beszel*` on Windows) and listens on its port (macOS: `lsof -iTCP -sTCP:LISTEN -P | grep -i beszel`; Windows: `Get-Process *beszel* | ForEach-Object { Get-NetTCPConnection -State Listen -OwningProcess $_.Id }`).
+- Agent side: the service is running (`systemctl status beszel-agent` on Linux, `Get-Service *beszel*` on Windows) and connected.
 - Hub side: the system turns "up" in the Beszel UI within a minute and shows CPU, memory and disk.
 
 ## 3. Map it for AthuriumBox
 
-On the VM's `/opt/athrBOX/hub.toml` (edited by the user with sudoedit), make sure `[beszel.map]` contains `"<BESZEL_SYSTEM_NAME>" = "<MACHINE_CODE>"` (the systems for A, B, D, C, V). Then restart the hub or wait for the next collect.
+On rp-03's `/opt/athrBOX/hub.toml` (edited by the user with sudoedit), make sure `[beszel.map]` contains `"<BESZEL_SYSTEM_NAME>" = "<MACHINE_CODE>"` for every system you want on the page. The code is an identifier the page uses (for example `rp03` for this hub host), not the hostname. Then restart the hub or wait for the next collect.
 
 **Verify**
 ```sh
@@ -47,7 +38,7 @@ Expect `beszel` in the output to report a systems count including this machine, 
 
 Do these in order when a machine is added to Beszel later; skipping any step makes the hub drop the machine.
 
-1. In the Beszel (PocketBase) admin, open the `systems` record of the new system and add the hub's read-only account to its `users` field. Without this the hub never sees the system at all (no warning is possible).
-2. On the VM, add `"<BESZEL_SYSTEM_NAME>" = "<MACHINE_CODE>"` under `[beszel.map]` in `/opt/athrBOX/hub.toml` (the user edits it with sudoedit). A system that the hub sees but that is not in the map is dropped, and the page shows a `machine-config` warning with a count.
-3. Restart the hub: `docker restart athrBOX`.
+1. In the Beszel (PocketBase) admin, create a read-only (non-admin) account for AthuriumBox if there is none yet, and add it to the `users` field of the new system's `systems` record. Without this the hub never sees the system at all (no warning is possible).
+2. On rp-03, add `"<BESZEL_SYSTEM_NAME>" = "<MACHINE_CODE>"` under `[beszel.map]` in `/opt/athrBOX/hub.toml` (the user edits it with sudoedit). A system that the hub sees but that is not in the map is dropped, and the page shows a `machine-config` warning with a count.
+3. Restart the hub: `docker restart athrBOX` on rp-03.
 4. Check: `docker exec athrBOX athrBOX-entrypoint collect monitors` reports `unmapped` without this system, and the machine card shows current CPU, memory and disk values.

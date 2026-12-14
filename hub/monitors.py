@@ -1,22 +1,19 @@
-"""Machine, service and tailnet status (PLAN §1 "机器与服务"): Beszel, Uptime Kuma, a read-only
-Docker API (docker-socket-proxy) and Tailscale. All read-only; credentials come from env vars.
+"""Machine and service status (PLAN §1 "机器与服务"): Beszel, Uptime Kuma and a read-only
+Docker API (docker-socket-proxy). All read-only; credentials come from env vars.
 
 Each source owns its own table and replaces it completely after a successful run, so things that
 disappear (a removed container, a renamed monitor, an unmapped system) disappear here too. A
 failing source is rolled back and leaves its previous data; it never stops the other sources.
 
 Machine codes: Beszel systems are kept only when `[beszel.map]` gives them a code, so real host
-names of unmapped systems never enter the store. Service, monitor and tailnet names are stored
+names of unmapped systems never enter the store. Service and monitor names are stored
 as-is in this private store; the public export masks them (CONTRACT §3; S10/S11 acceptance).
 
 History: Beszel's 20-minute buckets for the last 25 hours (the page shows 24 hours).
 """
-import http.client
 import json
 import os
 import re
-import socket
-import subprocess
 import time
 import urllib.error
 import urllib.parse
@@ -182,58 +179,9 @@ def docker(conn, cfg):
     return {"containers": len(rows)}
 
 
-# ------------------------------------------------------------------------------ Tailscale
-class _UnixHTTP(http.client.HTTPConnection):
-    def __init__(self, path):
-        super().__init__("local-tailscaled.sock", timeout=10)
-        self._path = path
-
-    def connect(self):
-        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        self.sock.settimeout(10)
-        self.sock.connect(self._path)
-
-
-def _tailscale_status(t):
-    if t.get("socket"):
-        c = _UnixHTTP(t["socket"])
-        try:
-            c.request("GET", "/localapi/v0/status", headers={"Host": "local-tailscaled.sock"})
-            r = c.getresponse()
-            body = r.read()
-            if r.status != 200:
-                raise PermissionError(f"tailscaled answered HTTP {r.status}")
-            return json.loads(body)
-        finally:
-            c.close()
-    out = subprocess.run([t.get("cli", "tailscale"), "status", "--json"], capture_output=True, text=True, timeout=15)
-    if out.returncode != 0:
-        raise RuntimeError("tailscale status failed")
-    return json.loads(out.stdout)
-
-
-def tailscale(conn, cfg):
-    t = cfg.get("tailscale") or {}
-    if not (t.get("socket") or t.get("cli")):
-        return {"skipped": "not configured"}
-    st = _tailscale_status(t)
-    peers = list((st.get("Peer") or {}).values()) + ([st["Self"]] if st.get("Self") else [])
-    rows = {}
-    for p in peers:
-        name = ((p.get("DNSName") or "").split(".")[0] or p.get("HostName")
-                or "device-" + str(p.get("ID") or p.get("PublicKey") or len(rows))[-6:])   # DNS name is unique per tailnet
-        last = p.get("LastSeen")
-        rows[name] = (name, (p.get("OS") or "").lower() or None, 1 if p.get("Online") else 0,
-                      None if not last or last.startswith("0001") else last)
-    with conn:
-        conn.execute("DELETE FROM tailnet")
-        conn.executemany("INSERT INTO tailnet VALUES(?,?,?,?)", list(rows.values()))
-    return {"devices": len(rows)}
-
-
 def collect(conn, cfg):
     out = {}
-    for name, fn in (("beszel", beszel), ("kuma", kuma), ("docker", docker), ("tailscale", tailscale)):
+    for name, fn in (("beszel", beszel), ("kuma", kuma), ("docker", docker)):
         try:
             out[name] = fn(conn, cfg)
         except Exception as e:                     # one source never stops the others

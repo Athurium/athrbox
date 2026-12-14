@@ -314,12 +314,9 @@ P.overview = () => {
   h += `<div class="grid2">` + G.pn('h-svc', G.ph('h-svc', 'box', 'ok', esc(t('svc.title')), esc(t('svc.count', {n: svc.length})),
       (D.hidden.has('services') ? '' : bad ? bd(esc(t('svc.bad', {n: bad})), 'c-bad', true) : bd(esc(t('svc.allOk')), 'c-ok', true)) + ' ' + G.more('#/services')) +
     (D.hidden.has('services') ? `<div class="hiddenpn">${esc(t('hidden.online'))}</div>` : svc.length ? `<table class="tb">${serviceRows(svc.slice(0, 12))}</table>${svc.length > 12 ? `<div class="hfoot"><span>${esc(t('svc.moreN', {n: svc.length - 12}))}</span></div>` : ''}` : G.empty()));
-  const TN = D.tailnet;
   h += G.pn('h-rt', G.ph('h-rt', 'term', 'vio', esc(t('rt.title')), esc(t('rt.sum', {a: F.n(active), p: F.n(sum(D.runtimes.map(r => r.processes)))})), G.more('#/machines')) +
     `<table class="tb">${runtimeRows(D.runtimes)}</table><div class="sep"></div>
-     <div class="ph sm"><h3>${esc(t('job.title'))}</h3><span class="r">${G.more('#/services?sec=jobs')}</span></div><table class="tb">${jobRows(D.jobs, false)}</table><div class="sep"></div>
-     <div class="ph sm"><h3>${esc(t('tn.title'))}</h3><span class="r">${D.hidden.has('tailnet') ? '' : esc(t('tn.onlineN', {a: TN.filter(d => d.online).length, b: TN.length}))}</span></div>` +
-    (D.hidden.has('tailnet') ? `<div class="hiddenpn">${esc(t('hidden.online'))}</div>` : TN.length ? `<div class="bds">${TN.map(d => bd(`${T(d.name)} <span style="opacity:.7">${esc(d.os || '')}</span>`, d.online ? 'c-ok' : 'c-dim', true)).join('')}</div>` : G.empty())) + `</div>`;
+     <div class="ph sm"><h3>${esc(t('job.title'))}</h3><span class="r">${G.more('#/services?sec=jobs')}</span></div><table class="tb">${jobRows(D.jobs, false)}</table>`) + `</div>`;
   return h;
 };
 function trendStats(tr){
@@ -800,11 +797,7 @@ P.services = params => {
       el.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(() => { const pos = el.selectionStart; history.replaceState(null, '', lk({q: el.value || null})); G.render(true); const n2 = G.$('s-q'); if(n2){ n2.focus(); try{ n2.setSelectionRange(pos, pos); }catch(e){} } }, 250); }); });
   }
   h += G.grpH(HID ? '02' : '03', 'svc.grpOps');
-  const TN = D.tailnet, showTn = !D.hidden.has('tailnet');
-  const jobsPn = G.pn('s-jobs', G.ph('s-jobs', 'clock', 'or', esc(t('job.title')), esc(t('job.count', {n: D.jobs.length})), D.jobs.some(j => !j.ok) ? bd(esc(t('job.failN', {n: D.jobs.filter(j => !j.ok).length})), 'c-bad', true) : '') + `<div id="sec-jobs"></div><table class="tb">${jobRows(D.jobs, true)}</table>`);
-  const tnPn = showTn ? G.pn('s-tn', G.ph('s-tn', 'net', 'fg', esc(t('tn.title')), esc(t('tn.onlineN', {a: TN.filter(d => d.online).length, b: TN.length})), '') + (TN.length ? `<table class="tb"><tr><th>${esc(t('tn.device'))}</th><th>${esc(t('tn.os'))}</th><th>${esc(t('svc.status'))}</th><th class="v">${esc(t('mach.lastSeen'))}</th></tr>` +
-    TN.slice().sort((a, b) => (b.online - a.online) || G.Tplain(a.name).localeCompare(G.Tplain(b.name))).map(d => `<tr><td class="n">${T(d.name)}</td><td class="k">${esc(d.os || '—')}</td><td>${bd(esc(t(d.online ? 'mach.online' : 'mach.offline')), d.online ? 'c-ok' : 'c-dim', true, '', d.online)}</td><td class="v" title="${esc(F.full(d.lastSeen))}">${d.online ? esc(t('time.now')) : esc(F.ago(d.lastSeen))}</td></tr>`).join('') + `</table>` : G.empty())) : '';
-  h += tnPn ? `<div class="grid2 even">${jobsPn}${tnPn}</div>` : jobsPn;
+  h += G.pn('s-jobs', G.ph('s-jobs', 'clock', 'or', esc(t('job.title')), esc(t('job.count', {n: D.jobs.length})), D.jobs.some(j => !j.ok) ? bd(esc(t('job.failN', {n: D.jobs.filter(j => !j.ok).length})), 'c-bad', true) : '') + `<div id="sec-jobs"></div><table class="tb">${jobRows(D.jobs, true)}</table>`);
 
   if(D.warnings){
     h += G.pn('s-warn', G.ph('s-warn', 'alert', D.warnings.length ? 'warn' : 'ok', esc(t('warn.title')), esc(t('warn.count', {n: D.warnings.length})), esc(t('warn.range'))) +

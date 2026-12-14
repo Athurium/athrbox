@@ -1,4 +1,5 @@
 secrets/
 .env
 hub.toml
+newt-config.secret
 token-*.txt

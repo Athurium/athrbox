@@ -1,55 +1,83 @@
-# Deploying the hub
+# Deploying the hub (Coolify + Pangolin)
 
-Three containers, no published host port:
+Four containers on the Coolify app host **athr-rp-03**, no published host port:
 
 | Service (container) | Role |
 |---|---|
-| `tailscale` (`athrBOX-tailscale`) | Sidecar. Outbound only. `tailscale serve` forwards tailnet `:443` to the hub. Node identity is kept in the volume `athrbox_tailscale-state`. |
-| `athrBOX` (`athrBOX`) | The hub (`python -m hub serve`) plus a background `collect all` loop. Shares the sidecar's network namespace (`network_mode: service:tailscale`), so it has no network of its own to expose. Data in the volume `athrbox_athrBOX-data`. |
-| `docker-proxy` (`athrBOX-docker-proxy`) | Docker socket proxy with an exact allowlist (`wollomatic/socket-proxy`): only `GET /containers/json` (optionally `/vNN.NN/` prefixed) is forwarded; inspect, logs, exec, archive, export and all write methods answer 403, and only the sidecar's address may connect. |
+| `athrBOX` (`athrBOX`) | The hub (`python -m hub serve`) plus a background `collect all` loop. Built from this repository. Reaches `publisher` and `newt` over the compose network at `athrBOX:8787`; there is no `ports:` entry anywhere. Data in the volume `athrbox_athrBOX-data`. |
+| `publisher` (`athrBOX-publisher`) | Public snapshot -> the public-snapshot git remote (**GitHub Pages**, or **Cloudflare Pages** via the Direct Upload driver). Own uid `10002`: it cannot read the hub's `secrets/`, and the hub (`10001`) cannot read the publish token. Reads the private page from `http://athrBOX:8787/page.json`. The publisher driver and its settings are documented in `docs/public.example.toml` and the runbooks: GitHub `gh-pages` in the publisher section below, Cloudflare in [docs/runbooks/publish-cloudflare.md](../docs/runbooks/publish-cloudflare.md). |
+| `docker-proxy` (`athrBOX-docker-proxy`) | Docker socket proxy with an exact allowlist (`wollomatic/socket-proxy`): only `GET /containers/json` (optionally `/vNN.NN/` prefixed) is forwarded; inspect, logs, exec, archive, export and all write methods answer 403, and only the `athrBOX` container may connect. |
+| `newt` (`athrBOX-newt`) | Pangolin site connector for the site on **athr-rp-01**. Outbound-only userspace WireGuard: no `NET_ADMIN`, no `/dev/net/tun`, no capabilities. Pangolin's two public resources target `http://athrBOX:8787`. |
+
+The server layout this design assumes:
+
+| Host | Where | Role |
+|---|---|---|
+| `athr-rp-01` | BD, metroVPS | Pangolin + Gerbil (access layer, `fosrl/pangolin:1.28.3-ee`) |
+| `athr-rp-02` | SG, hostdzire | Beszel hub (+ agent); also a Coolify app host |
+| `athr-rp-03` | MY, svr4u | Coolify app host that runs this stack |
+| `athr-rp-04m` | DE, unesty | Coolify main (control plane; deploys the app to rp-03) |
+| `athr-rp-05` | DE, berohost | dev box; runs the probe (the only probe machine for now) |
+| `athr-rp-07D` | IN, hostdzire | spare Coolify app host |
+
+The access path is **Pangolin**, not a VPN client on every machine: `hub.<domain>` is SSO-protected for people, `ingest.<domain>` takes a Pangolin Shareable Link token plus the hub's per-machine Bearer token for probes. See [`docs/runbooks/install-pangolin-newt.md`](../runbooks/install-pangolin-newt.md).
+
+Everything below that changes a host, Coolify or Pangolin is an external change: **ask the user first, and the user runs the commands that handle secrets.**
 
 ## How a deploy works
 
-Push to `main` (changes under `deploy/`, `hub/`, `probe/`, `web/`, `schema/`, `scripts/verify_public.py` (the publish gate, copied into the image) or the workflow file) runs `.gitea/workflows/athrBOX.yml` on the runner in the deploy VM, which uses the VM's own Docker daemon:
+The repository is connected to a Coolify application on **athr-rp-04m**; rp-03 is registered there as an app host. A push to `main` (or "Deploy" in the Coolify UI) makes Coolify clone the repository on rp-03, build the image from `deploy/Dockerfile` and start `deploy/compose.yaml`. There is no registry image, no CI secret and no workflow file: the previous Gitea-Actions pipeline was replaced by this.
 
-1. check the repository variables, pick the tag (the commit SHA);
-2. **preflight**: `/opt/athrBOX` must contain every required file, readable by uid 10001; otherwise the workflow stops with a message and deploys nothing (this is what prevents a crash loop on the first push);
-3. log in to the Gitea registry with `secrets.REGISTRY_TOKEN`, build, push;
-4. pull, `docker compose -f deploy/compose.yaml up -d`;
-5. health checks through `docker exec athrBOX` (nothing is published on the host), the Host-allowlist check, and the no-published-ports / no-routes check.
+Coolify application settings (the values that were validated against this compose file):
 
-Only `REGISTRY_TOKEN` passes through CI. Every runtime token (GitHub, Gitea, Beszel, Tailscale auth key) is a file the user puts on the VM by hand.
+| Setting | Value |
+|---|---|
+| Build pack | Docker Compose |
+| Compose file | `/deploy/compose.yaml` |
+| Mode | **Raw** (deploy the file as-is; Coolify does not rewrite it) |
+| Build strategy | **Compose** (build the image from the repository Dockerfile) |
+| Proxy | **Custom (None)** — Pangolin terminates TLS; the stack has no domain and no published port |
+| Domains / ports | none |
+| Project name | `athrbox` (the compose `name:`; service keys are `athrBOX`, `publisher`, `docker-proxy`, `newt`) |
 
-**Status: deployed and verified (2026-11-18).** The first deploy ran the workflow on the VM and passed every item of section 5. The first attempt crash-looped on the Tailscale sidecar v1.78.1 (containerboot exited right after applying the serve config); the sidecar is now pinned to v1.104.7 by digest. Checked against the real images before the deploy: the socket-proxy flags (`-help`), its port 2375 and user 65534; the containerboot path and the `TS_*` variables used here. `read_only`, `cap_drop` and the `:ro` mounts run as written. The image contains `hub/`, all of `probe/` (price table) and `web/` (bundled into one inlined page at request time); without them `/` answers 500.
+Coolify environment variables for the app (same names as `deploy/.env.example`; the `.env` file is not read by Coolify):
 
-Placeholders: `<TAILNET_NAME>`, `<NODE>`, `<REGISTRY>`, `<OWNER>` and so on. Real values go only in the Gitea repository variables and in `/opt/athrBOX` on the VM.
+| Name | Value |
+|---|---|
+| `ATHRBOX_DIR` | `/opt/athrBOX` (or the directory with the tree below) |
+| `DOCKER_GID` | `stat -c %g /var/run/docker.sock` on rp-03 |
+| `ATHRBOX_COLLECT_INTERVAL` | seconds between background collector runs, default `300` |
 
-Everything below that changes the VM or Gitea is an external change: **ask the user first, and the user runs the commands that handle secrets.**
-
-## 1. One-time VM preparation (the user runs these)
+## 1. One-time preparation of athr-rp-03 (the user runs these)
 
 Layout of `/opt/athrBOX` (bind-mounted read-only into the containers; compose never creates it):
 
 | Path | Content | Owner / mode | Read by |
 |---|---|---|---|
 | `/opt/athrBOX` | directory | `root:10001` `0750` | hub (uid 10001) |
-| `hub.toml` | copy of `deploy/hub.example.toml`, placeholders filled in; includes `[serve] hosts = ["<NODE>.<TAILNET_NAME>.ts.net"]` | `root:10001` `0640` | hub |
-| `serve.json` | copy of `deploy/serve.json` (no `AllowFunnel`) | `root:root` `0644` | sidecar |
-| `ts_authkey` | Tailscale auth key: one-off, pre-approved, tagged `tag:athrbox` | `root:root` `0600` | sidecar (root) |
+| `hub.toml` | copy of `deploy/hub.example.toml`, placeholders filled in; `[serve] hosts` holds `hub.<domain>` and the compose names `athrBOX` / `athrBOX:8787` | `root:10001` `0640` | hub |
 | `secrets/` | directory | `root:10001` `0750` | hub |
 | `secrets/github_token` | GitHub fine-grained read-only token (Contents/Metadata read, plus the profile contribution calendar) | `root:10001` `0640` | hub |
 | `secrets/gitea_main_token` | read-only Gitea token (`read:repository`, `read:user`) | `root:10001` `0640` | hub |
 | `secrets/beszel_password` | password of a read-only Beszel account (not an admin) | `root:10001` `0640` | hub |
+| `publish/` | directory | `root:10002` `0750` | publisher (uid 10002) |
+| `publish/token` | token for the public-snapshot git remote. Without it the publisher logs "publish disabled" and publishes nothing. | `root:10002` `0640` | publisher |
+| `publish/public.toml`, `publish/terms.json` | publish-gate config (see "Publisher config sync") | `root:10002` `0640` | publisher |
+| `publish/settings.toml` | publisher interval / probe staleness (optional) | `root:10002` `0640` | publisher |
+| `newt-config.secret` | JSON `{"id": ..., "secret": ..., "endpoint": "https://pangolin.<domain>"}` from the Pangolin site's Newt install dialog | `root:root` `0600` | Docker daemon, mounted as a compose secret |
 
-The hub runs as uid 10001 with all capabilities dropped and bind mounts keep the host owner and mode, so a `0600` file owned by your login user is **unreadable in the container**; the container then exits with `cannot read secret file: <name>` (it never runs degraded). `root:10001` with `0640` is the minimum that works. `ts_authkey` is kept outside `secrets/` on purpose: the entrypoint turns every file in `secrets/` into an environment variable of the hub, and the hub must not have the auth key. After the node has joined, `ts_authkey` may be an empty file (the bind mount needs the file to exist). There is a single Gitea instance. To add a second, add a `[[gitea]]` block to `hub.toml`, its token file under `secrets/`, and the file name to the workflow's preflight list.
+`newt-config.secret` is a compose secret, not a bind mount: the Docker daemon reads it as root and mounts it at `/run/secrets/newt-config` for `newt` only.
+
+The hub runs as uid 10001 with all capabilities dropped, and bind mounts keep the host owner and mode, so a `0600` file owned by your login user is **unreadable in the container**; the container then exits with `cannot read secret file: <name>` (it never runs degraded). `root:10001` with `0640` is the minimum that works. The publisher (10002) cannot read `secrets/`, and the hub cannot read `publish/`; keep the two trees separate.
 
 ```sh
 sudo install -d -o root -g 10001 -m 0750 /opt/athrBOX /opt/athrBOX/secrets
+sudo install -d -o root -g 10002 -m 0750 /opt/athrBOX/publish
 sudo install -o root -g 10001 -m 0640 deploy/hub.example.toml /opt/athrBOX/hub.toml   # then edit it
-sudo install -o root -g root  -m 0644 deploy/serve.json /opt/athrBOX/serve.json
-sudo install -o root -g root  -m 0600 /dev/null /opt/athrBOX/ts_authkey
 sudo install -o root -g 10001 -m 0640 /dev/null /opt/athrBOX/secrets/github_token
 # repeat the last line for gitea_main_token and beszel_password
+sudo install -o root -g 10002 -m 0640 /dev/null /opt/athrBOX/publish/token
+sudo install -o root -g root  -m 0600 /dev/null /opt/athrBOX/newt-config.secret
 ```
 
 Fill each secret file by typing the value with echo off, never as a command-line argument and never through an agent:
@@ -58,130 +86,75 @@ Fill each secret file by typing the value with echo off, never as a command-line
 read -rs -p 'value: ' V; echo; printf '%s' "$V" | sudo tee /opt/athrBOX/secrets/github_token >/dev/null; unset V
 ```
 
-(Use the same pattern for `ts_authkey`.) Edit `hub.toml` with `sudoedit`. Addresses in it (Gitea, Beszel, Kuma) must be IPs or names the container's own resolver can resolve; tailnet and `.local` names do not resolve there (see the comment in the file).
+(Use the same pattern for `publish/token` and `newt-config.secret`.) Edit `hub.toml` with `sudoedit`. The addresses in it are resolved inside the compose network: service names (`athrBOX`, `docker-proxy`) and the addresses of the other hosts (`athr-rp-02` for Beszel). Tailnet and `.local` names do not resolve there.
 
 **Verify** (prints no values):
 
 ```sh
-sudo ls -ln /opt/athrBOX /opt/athrBOX/secrets          # owners/modes as in the table
+sudo ls -ln /opt/athrBOX /opt/athrBOX/secrets /opt/athrBOX/publish   # owners/modes as in the table
 sudo -u '#10001' -g '#10001' test -r /opt/athrBOX/secrets/github_token && echo readable-by-10001
-sudo grep -c AllowFunnel /opt/athrBOX/serve.json         # expect: 0
-sudo grep -n '^\[serve\]' /opt/athrBOX/hub.toml          # expect: one line
+sudo -u '#10002' -g '#10002' test -r /opt/athrBOX/publish/token && echo readable-by-10002
+sudo grep -n '^\[serve\]' /opt/athrBOX/hub.toml                       # expect: one line
+stat -c %g /var/run/docker.sock                                        # value for DOCKER_GID
 ```
 
-Also, once, on the VM: add `athrbox_athrBOX-data` to the backup (sqlite in WAL mode: stop `athrBOX` briefly before copying, or use a tool that snapshots the volume). The data is in a named volume, not on the shared host folder, because WAL needs real file locks and fsync.
+Also, once, on rp-03: add `athrbox_athrBOX-data` to the backup (sqlite in WAL mode: stop `athrBOX` briefly before copying, or use a tool that snapshots the volume). The data is in a named volume, not on the shared host folder, because WAL needs real file locks and fsync.
 
-## 2. Gitea repository settings
+## 2. Coolify application (the user, on athr-rp-04m)
 
-Repository Settings, Actions:
+Create (or reuse) the application for rp-03 with the settings in "How a deploy works" above and the three environment variables. The rp-03 host must be reachable by the Coolify main instance; that connection is the user's existing Coolify setup, not something this repository configures.
 
-| Kind | Name | Value |
-|---|---|---|
-| Variable | `REGISTRY` | registry host (with port if any) |
-| Variable | `IMAGE` | full image path without tag, `<REGISTRY>/<OWNER>/athrbox` |
-| Secret | `REGISTRY_TOKEN` | a Gitea token with package write scope for the registry |
-
-No other secret is needed or allowed (a test fails if the workflow reads any other). The Tailscale ACL and tag (section 4, ACL part) must also be in place before the node is brought up.
+**Verify**: the application page shows the Compose build pack, Raw mode, Custom (None) proxy, no domain, and the three variables with values (Coolify shows them; no secret is among them).
 
 ## 3. First deploy
 
-1. Sections 1, 2 and 4 (ACL part) are done.
-2. Push to `main`, or run the workflow by hand (Actions, athrBOX, Run workflow, branch `main`, tag empty).
-3. Watch the run. A failed **预检** step lists the missing files; fix them and re-run. Nothing was deployed in that case.
-4. The first start begins with an **empty database**: the hub refuses a database whose `schema_version` differs from the code (`hub/db.py`), so never put a development database into the volume. If the hub log says `hub database schema ... != ...`, stop the stack, archive the volume (do not delete it blindly) and start with a new one.
+1. Sections 1 and 2 and the Pangolin site are done (`docs/runbooks/install-pangolin-newt.md`).
+2. Deploy from Coolify; watch the build (Dockerfile at the repository root) and the start.
+3. The first start begins with an **empty database**: the hub refuses a database whose `schema_version` differs from the code (`hub/db.py`), so never put a development database into the volume. If the hub log says `hub database schema ... != ...`, stop the stack, archive the volume (do not delete it blindly) and start with a new one.
 
 ```sh
 docker ps --filter label=com.docker.compose.project=athrbox --format '{{.Names}} {{.Status}} {{.Ports}}'
-docker logs athrBOX | tail     # expect: "AthuriumBox hub listening on http://127.0.0.1:8787/"
+docker logs athrBOX | tail     # expect: "AthuriumBox hub listening on http://0.0.0.0:8787/"
 ```
 
-## 4. Register machines, and restrict the tailnet ACL
+Then run the checklist in [`docs/runbooks/deploy-hub.md`](../runbooks/deploy-hub.md) (no published ports, `/healthz` through `docker exec`, browser SSO through Pangolin, probe POST to `ingest.<domain>`, 421 on the UI paths via the ingest hostname).
+
+## 4. Register machines and hand out tokens
 
 **Machines and tokens (the user runs these).** The token is printed once on stdout; redirect it so it never reaches a terminal an agent can read, and create the file private from the start:
 
 ```sh
 mkdir -p -m 700 ~/athrBOX-tokens
-(umask 077; docker exec athrBOX athrBOX-entrypoint machine add A --role dev --os macos > ~/athrBOX-tokens/token-A.txt)
-(umask 077; docker exec athrBOX athrBOX-entrypoint machine add B --role work --os windows > ~/athrBOX-tokens/token-B.txt)
+(umask 077; docker exec athrBOX athrBOX-entrypoint machine add rp05 --role dev --os linux > ~/athrBOX-tokens/token-rp05.txt)
+(umask 077; docker exec athrBOX athrBOX-entrypoint machine add rp03 --role deploy --os linux > ~/athrBOX-tokens/token-rp03.txt)
 ```
 
-Hand each token to its machine through a channel the user picks (see `docs/runbooks/install-probe.md`), then delete the files. Roles: `dev`, `work`, `deploy`, `gitea`. A lost token is replaced by running `machine add` again for that id.
+Roles: `dev`, `work`, `deploy`, `gitea`. The code is what the page and the probe use; it is not the hostname. Hand each token to its machine's agent through a channel the user picks (see `docs/runbooks/install-probe.md`), then delete the files. A lost token is replaced by running `machine add` again for that id.
 
-**ACL.** The sidecar runs Tailscale in userspace mode. Without an ACL any tailnet member could also reach the hub's plain-HTTP port 8787 directly, bypassing `tailscale serve`. Tag the node (the sidecar advertises `tag:athrbox` by default; the auth key must be allowed to create it) and allow only port 443. In the Tailscale admin console, merge into the existing policy (do not replace it):
-
-```json
-{
-  "tagOwners": { "tag:athrbox": ["autogroup:admin"] },
-  "acls": [
-    { "action": "accept", "src": ["<ALLOWED_USERS_OR_GROUP>"], "dst": ["tag:athrbox:443"] }
-  ]
-}
-```
-
-**Security note: the hub's pages `/` and `/page.json` have no authentication.** The only protection is that the hub listens inside the tailnet and the ACL lets only your own devices reach `tag:athrbox:443`. Anything that can reach that port sees the full private view (project names, repositories, machines). Keep `<ALLOWED_USERS_OR_GROUP>` to your own devices, never enable Tailscale Funnel, never share the node. (`/ingest` is separately protected by per-machine tokens.) Tagged nodes do not expire their key; that is expected here.
+**Security note: the hub's pages `/` and `/page.json` have no authentication of their own.** With this stack the only path from outside is Pangolin: `hub.<domain>` is Protected (Platform SSO and role access), `ingest.<domain>` is not Protected but requires the Shareable Link token on every request plus the hub's Bearer machine token. Never list `ingest.<domain>` in `[serve] hosts` (the hub would then serve the private page on the unprotected hostname), never publish a host port, and keep the ingest resource's Block Access rules on `/`, `/page.json` and `/healthz`.
 
 ## 5. Verification checklist
 
-Each item has an expected result. Do not call the deploy done until all hold.
+[`docs/runbooks/deploy-hub.md`](../runbooks/deploy-hub.md) sections 5–6 hold the current checklist with expected results. Do not call the deploy done until all hold.
 
-1. **Reachable in the tailnet, both page routes.** From a device on the tailnet and allowed by the ACL:
-   ```sh
-   for p in / /page.json /healthz; do curl -s -o /dev/null -w "$p %{http_code}\n" https://<NODE>.<TAILNET_NAME>.ts.net$p; done
-   # expect: 200 for all three
-   ```
-2. **Wrong Host is refused (421).**
-   ```sh
-   curl -s -o /dev/null -w '%{http_code}\n' -H 'Host: evil.example' https://<NODE>.<TAILNET_NAME>.ts.net/page.json   # expect: 421
-   ```
-   `tailscale serve` preserves the original Host header (read in the Tailscale source, v1.78.1; keep this runtime check anyway). If item 1 returns 421 instead of 200, `[serve] hosts` in `/opt/athrBOX/hub.toml` is missing or differs from the Host the hub receives (typo, other `TS_HOSTNAME`, other tailnet name): fix it, then `docker restart athrBOX`. To open the page by the node's tailnet IP, add that IP to `hosts` too.
-3. **Nothing is published on the VM.**
-   ```sh
-   docker ps --format '{{.Names}} {{.Ports}}' | grep -E '^athrBOX'     # expect: Ports column empty for all three
-   ```
-   The workflow checks `PortBindings` of the three containers on every deploy.
-4. **Not on the LAN.** From a LAN device that is not on the tailnet (or with Tailscale off), against the VM's LAN address:
-   ```sh
-   curl -m 5 http://<VM_LAN_IP>:8787/healthz       # expect: connection refused or timeout
-   curl -m 5 -k https://<VM_LAN_IP>/healthz        # expect: not the AthuriumBox response
-   ```
-5. **Not on the internet; no Funnel.** `docker exec athrBOX-tailscale tailscale funnel status` says funnel is off; `/opt/athrBOX/serve.json` has no `AllowFunnel` (checked by the preflight too); `https://<NODE>.<TAILNET_NAME>.ts.net/healthz` times out from a device without Tailscale (a phone on mobile data).
-6. **The sidecar advertises no routes and no exit node.** `docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' athrBOX-tailscale | grep TS_EXTRA_ARGS` shows only `--advertise-tags=tag:athrbox` (the workflow fails if it contains routes or an exit node). Also confirm in the Tailscale admin console that the machine has no subnet routes or exit-node setting pending approval.
-7. **Port 8787 closed to the tailnet.** From a second tailnet device: `curl -m 5 http://<NODE>.<TAILNET_NAME>.ts.net:8787/healthz` must fail. If it answers, the ACL (section 4, ACL part) is not in force.
-8. **Secrets loaded** (names only, no values):
-   ```sh
-   docker exec athrBOX athrBOX-entrypoint check-secrets
-   # expect: one "NAME: set" line per file in secrets/ (GITHUB_TOKEN, GITEA_MAIN_TOKEN, BESZEL_PASSWORD)
-   ```
-9. **Docker proxy lists only.**
-   ```sh
-   docker exec athrBOX python -c "import urllib.request as u,urllib.error as e
-for p in ('/containers/json?all=1','/containers/x/json','/containers/x/logs','/info'):
-    try: print(p, u.urlopen('http://docker-proxy:2375'+p, timeout=5).status)
-    except e.HTTPError as x: print(p, x.code)"
-   # expect: 200, then 403, 403, 403 (a 404 for /containers/x/json means the proxy let it through: fix the allowlist)
-   ```
-   If `docker-proxy` does not start with `read_only` and `cap_drop`, drop `read_only` first, then `cap_drop`, and note which one was needed.
-10. **Ingest needs a token.** `curl -s -X POST https://<NODE>.<TAILNET_NAME>.ts.net/ingest -d '{}'` returns HTTP 401 `{"error": "bad token"}`.
-11. **A collector run works.** `docker exec athrBOX athrBOX-entrypoint collect all` prints lines for github, gitea and `monitors:` without `error`. (A plain `docker exec athrBOX python -m hub ...` would not have the secrets: always go through `athrBOX-entrypoint`.) Confirm the Gitea instance lists its organisation repositories (the collector asks `/user/repos`); see `docs/runbooks/deploy-hub.md`.
+## 6. Backups and rollback
 
-## Rollback
+Backups: add the volume `athrbox_athrBOX-data` to rp-03's backup job (**ASK THE USER FIRST**; the job is theirs).
 
-Actions, athrBOX, Run workflow, branch `main`, **tag** = the 40-hex commit SHA of an image that was pushed before. The build is skipped and that image is pulled and started (the tag input goes through an environment variable and must match `[0-9a-f]{40}`). Database migrations do not roll back with the image: after a `SCHEMA_VERSION` change an older image refuses the newer database, so restore the volume from backup in that case.
-
-## Local build instead of the registry
-
-From the repository root, with a directory laid out like `/opt/athrBOX`:
-
-```sh
-ATHRBOX_IMAGE=athrbox-hub IMAGE_TAG=local DOCKER_GID=$(stat -c %g /var/run/docker.sock) \
-ATHRBOX_DIR=<DIR_LIKE_OPT_ATHRBOX> \
-docker compose -f deploy/compose.yaml -f deploy/compose.build.yaml up -d --build
-```
+Rollback: in Coolify, redeploy an earlier commit of this repository. Database migrations do not roll back with the image: after a `SCHEMA_VERSION` change an older image refuses the newer database, so restore the volume from backup in that case.
 
 ## Publisher config sync
 
-The public-snapshot config exists twice: `.local/public.local.toml` and `.local/redact_terms.local.json` in the dev clone, and `/opt/athrBOX/publish/public.toml` and `terms.json` on the VM. Set `ATHRBOX_VM_EXEC` to the command prefix that runs a command on the VM, unquoted words only (e.g. `ATHRBOX_VM_EXEC='ssh <host> limactl shell <vm> --'`; quoting the inner part makes the remote shell treat it as one command name), then run `scripts/sync_publish.sh` (dry run: prints "same" or "differs (N lines)" per file, never contents; `--show-diff` adds a diff, which is private).
-`scripts/sync_publish.sh --apply` validates the local TOML and JSON, compares every file first, then asks the running publisher whether its code accepts each file it is about to write (`docker exec -i athrBOX-publisher python -m hub.publish --check-config <file>`, which prints only `ok`, `unknown keys: N` or `rejected`; `ATHRBOX_PUBLISHER` overrides the container name). Any other answer, including a publisher too old to have `--check-config`, refuses the whole apply before anything is written: the publisher rejects keys it does not know, so deploy the new code first, then sync the config. Then it writes each differing or missing one through a temp file next to it that is 0640 from the start, installs it (root, group 10002, mode 0640) and re-fetches it to confirm. It touches no other file and restarts nothing: the publisher reads the files on every run.
+The public-snapshot config exists twice: `.local/public.local.toml` and `.local/redact_terms.local.json` in the dev clone, and `/opt/athrBOX/publish/public.toml` and `terms.json` on athr-rp-03. Set `ATHRBOX_VM_EXEC` to the command prefix that runs a command on rp-03, unquoted words only:
+
+```sh
+ATHRBOX_VM_EXEC='ssh root@athr-rp-03' scripts/sync_publish.sh            # dry run
+ATHRBOX_VM_EXEC='ssh root@athr-rp-03' scripts/sync_publish.sh --apply
+```
+
+The script then runs e.g. `ssh root@athr-rp-03 sudo cat /opt/athrBOX/publish/public.toml` and `ssh root@athr-rp-03 docker exec -i athrBOX-publisher python -m hub.publish --check-config public.toml`. Quoting the inner part makes the remote shell treat it as one command name.
+
+A dry run prints "same" or "differs (N lines)" per file, never contents; `--show-diff` adds a diff, which is private. `--apply` validates the local TOML and JSON, compares every file first, then asks the running publisher whether its code accepts each file it is about to write (prints only `ok`, `unknown keys: N` or `rejected`; `ATHRBOX_PUBLISHER` overrides the container name). Any other answer, including a publisher too old to have `--check-config`, refuses the whole apply before anything is written: the publisher rejects keys it does not know, so deploy the new code first, then sync the config. Then it writes each differing or missing file through a temp file next to it that is 0640 from the start, installs it (root, group 10002, mode 0640) and re-fetches it to confirm. It touches no other file and restarts nothing: the publisher reads the files on every run.
 
 ## Publisher alerts (Uptime Kuma)
 
@@ -204,7 +177,3 @@ sudo sh -c 'cat > /opt/athrBOX/publish/kuma_probes'   # paste the push URL, then
 Kuma alerts when a push says down, and when pushes stop, so a dead publisher trips both monitors.
 
 `settings.toml` keys for this (the publisher reads them on every run): `interval` (seconds between runs, 600 to 86400, default 3600) and `probeStale` (seconds, 900 to 86400, default 1800, which is two 15-minute probe intervals). A machine is flagged at most one publisher `interval` after it goes stale, plus the monitor's retries (Kuma applies retries to a pushed down as well), so a long `interval` delays the alert.
-
-## Restarting
-
-If the `tailscale` container is restarted or recreated by hand, restart the hub as well (`docker restart athrBOX`): it is attached to the sidecar's network namespace, which is replaced. `depends_on ... restart: true` normally does this already (needs Compose 2.17 or newer).

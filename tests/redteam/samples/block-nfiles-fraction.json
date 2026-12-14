@@ -93,8 +93,8 @@
    "memBytes": null
   }
  ],
- "tailnet": [],
+ "jobs": [],
  "hidden": [
-  "tailnet"
+  "jobs"
  ]
 }

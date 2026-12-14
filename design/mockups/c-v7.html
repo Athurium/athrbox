@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AthuriumBox 驾驶舱 v7</title>
 <!--
-  C-v7 = C-v6（slate）+ 机器、服务、Agent 运行时、tailnet、定时任务。
+  C-v7 = C-v6（slate）+ 机器、服务、Agent 运行时、网络设备、定时任务。
   - 直接读 athrBOX.page/1（schema/CONTRACT.md §2）。数据：sample-page.js（generate.py 生成，虚构）。
   - ?view=public 看公开快照：私有名字是导出时就替换掉的占位块，再加模糊（真实文本不在页面里）。
   - ?theme=slate（默认：更暗的底 + 半透明面板）|slate1（上一版）|slate0（再上一版）|graphite|ink、?t=秒（冻结背景帧）、?fx=crt。
@@ -206,8 +206,8 @@
       <div class="ph" style="margin-bottom:8px"><h2 style="font-size:14px">定时任务</h2></div>
       <table class="tb" id="jobs"></table>
       <div class="sep"></div>
-      <div class="ph" style="margin-bottom:8px"><h2 style="font-size:14px">tailnet</h2><span class="r" id="tnN"></span></div>
-      <div id="tailnet"></div>
+      <div class="ph" style="margin-bottom:8px"><h2 style="font-size:14px">网络设备</h2><span class="r" id="tnN"></span></div>
+      <div id="devices"></div>
     </section>
   </div>
 
@@ -400,16 +400,16 @@ $('models').innerHTML=TD.byModel.map(m=>`<tr><td class="n m">${esc(m.model)}</td
       <td class="v">${r.uptimePct24h==null?'—':r.uptimePct24h.toFixed(1)+'%'}</td><td class="v hide-s">${r.cpuPct==null?'—':r.cpuPct.toFixed(1)+'%'}</td><td class="v">${r.memBytes==null?'—':fb(r.memBytes)}</td></tr>`).join('');
 })();
 
-/* ---------- Agent 运行时 / 定时任务 / tailnet ---------- */
+/* ---------- Agent 运行时 / 定时任务 / 网络设备 ---------- */
 $('rtN').textContent=`${RT.reduce((a,r)=>a+r.activeSessions,0)} 个活跃会话`;
 $('runtimes').innerHTML='<tr><th>机器</th><th>Agent</th><th class="v">版本</th><th class="v">进程</th><th class="v">活跃</th></tr>'+
   RT.map(r=>`<tr${r.stale?' style="opacity:.45"':''}><td class="k">${esc(r.machine)}</td><td class="n">${AG[r.agent]}</td><td class="v">${esc(r.version||'—')}</td><td class="v">${r.processes}</td><td class="v">${r.activeSessions}</td></tr>`).join('');
 $('jobs').innerHTML=(GB.jobs||[]).map(j=>`<tr><td style="width:16px"><span class="st ${j.ok?'up':'down'}"></span></td><td class="n">${T(j.name)}</td><td class="k">${esc(j.machine)}</td><td class="v">${j.lastSuccess?ago(j.lastSuccess):'从未成功'}</td></tr>`).join('')||'<tr><td class="k">无</td></tr>';
-if(HIDDEN.has('tailnet')){$('tailnet').innerHTML='<div class="hiddenpn">请看在线版</div>';$('tnN').textContent='';}
+if(HIDDEN.has('devices')){$('devices').innerHTML='<div class="hiddenpn">请看在线版</div>';$('tnN').textContent='';}
 else{
-  const TN=GB.tailnet||[];
+  const TN=GB.devices||[];
   $('tnN').textContent=`${TN.filter(t=>t.online).length} / ${TN.length} 在线`;
-  $('tailnet').innerHTML='<div class="tags">'+TN.map(t=>`<span><span class="st ${t.online?'up':'off'}"></span>${T(t.name)} <small style="opacity:.7">${esc(t.os||'')}</small></span>`).join('')+'</div>';
+  $('devices').innerHTML='<div class="tags">'+TN.map(t=>`<span><span class="st ${t.online?'up':'off'}"></span>${T(t.name)} <small style="opacity:.7">${esc(t.os||'')}</small></span>`).join('')+'</div>';
 }
 
 /* ---------- 活动 ---------- */

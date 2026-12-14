@@ -16,13 +16,12 @@ Config (TOML, optional; defaults shown):
     [machines.C] role = "deploy", os = "macos"       # machines without a probe (Beszel only)
     [machines.A] label = "...", icon = "laptop", color = "blue"   # page icon / colour (lists in CONTRACT §2.1)
     [services.merge] "<monitor name>" = "<container name>"   # merge a Kuma monitor into its container's row
-    [serve] hosts = ["athrbox.<tailnet>.ts.net"]   # Host names the private view answers to besides loopback
+    [serve] hosts = ["hub.<domain>"]               # Host names the private view answers to besides loopback
     [github]  login = "...", token_env = "GITHUB_TOKEN"
     [[gitea]] name = "...", url = "https://...", user = "...", token_env = "..."
     [beszel]  url = "...", user = "...", password_env = "BESZEL_PASSWORD"; [beszel.map] "<system name>" = "C"
     [kuma]    url = "...", slug = "...", machine = "C"
     [docker]  url = "http://docker-proxy:2375", machine = "C"
-    [tailscale] socket = "/var/run/tailscale/tailscaled.sock"   # or cli = "tailscale"
 """
 import argparse
 import secrets

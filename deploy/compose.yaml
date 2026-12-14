@@ -1,37 +1,38 @@
-# AthuriumBox deployment: hub + Tailscale sidecar + Docker socket proxy (container listing only).
+# AthuriumBox deployment: the hub, the public-snapshot publisher, a read-only Docker socket proxy
+# and the Pangolin site connector (newt). Coolify-native: the image is built from this repository
+# (Build strategy "Compose"), the stack publishes no host port and has no domain of its own; the way
+# in is the Pangolin site on athr-rp-01 through newt, an outbound-only userspace connector.
 #
-# The host publishes NO ports. The only way in is the tailnet: the sidecar's `tailscale serve`
-# forwards tailnet port 443 to the hub on 127.0.0.1 (shared network namespace). Tailscale
-# Funnel is not enabled (see serve.json).
+# Deploy flow (deploy/README.md, docs/runbooks/deploy-hub.md): Coolify on athr-rp-04m deploys this
+# app to athr-rp-03 from the repository, Raw (deploy file as-is) mode, proxy Custom / None, no
+# domains, no published ports. Coolify sets the environment variables; nothing here needs a
+# registry image or a CI secret.
 #
-# Deploy flow (README.md): the Gitea Actions workflow .gitea/workflows/athrBOX.yml builds and
-# pushes the image, then runs `docker compose -f deploy/compose.yaml up -d` on the VM with
-#   ATHRBOX_IMAGE   image path without tag (Gitea repo variable IMAGE)
-#   IMAGE_TAG        40-hex commit SHA
-#   DOCKER_GID       group id of the Docker socket (the workflow reads it through the host daemon)
-# Local build instead of a registry image: see compose.build.yaml.
-#
-# Everything private lives on the VM in ${ATHRBOX_DIR:-/opt/athrBOX}, bind-mounted read-only and
-# never created by compose (create_host_path: false, so a missing directory is an error, not an
+# Everything private lives on athr-rp-03 in ${ATHRBOX_DIR:-/opt/athrBOX}, bind-mounted read-only
+# and never created by compose (create_host_path: false, so a missing directory is an error, not an
 # empty directory silently taking its place):
-#   hub.toml, serve.json, ts_authkey (root only), secrets/<name> (one file per token),
-#   publish/ (publisher only: token, public.toml, terms.json, settings.toml)
+#   hub.toml, secrets/<name> (one file per token), publish/ (publisher only: token, public.toml,
+#   terms.json, settings.toml) and newt-config.secret (compose secret, JSON id/secret/endpoint).
 
 name: athrbox
 
 services:
   athrBOX:
-    image: "${ATHRBOX_IMAGE:?set ATHRBOX_IMAGE}:${IMAGE_TAG:?set IMAGE_TAG}"
+    # Built from this repository, not pulled: Coolify's Compose build strategy runs the Dockerfile
+    # at the repository root (context ..) on athr-rp-03.
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
     container_name: athrBOX
     restart: unless-stopped
-    network_mode: "service:tailscale"        # no network of its own, hence no published ports
     init: true
     depends_on:
-      tailscale:
-        condition: service_healthy
-        restart: true                        # recreate/restart of the sidecar restarts the hub (new netns); needs Compose >= 2.17
       docker-proxy:
         condition: service_started
+    # Network-only exposure: reachable as athrBOX:8787 on the compose network (newt targets it).
+    # There is deliberately no `ports:` section anywhere in this file.
+    expose:
+      - "8787"
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -41,10 +42,10 @@ services:
       ATHRBOX_SECRETS_DIR: /run/athrBOX/secrets
       ATHRBOX_COLLECT_INTERVAL: "${ATHRBOX_COLLECT_INTERVAL:-300}"
     volumes:
-      # sqlite in WAL mode needs real file locks and fsync: a named volume on the VM's own disk,
+      # sqlite in WAL mode needs real file locks and fsync: a named volume on the host's own disk,
       # not a shared host folder. Include this volume in the backup.
       - athrBOX-data:/data
-      # Only what the hub needs: its config and the token files. ts_authkey is not visible here.
+      # Only what the hub needs: its config and the token files.
       - type: bind
         source: "${ATHRBOX_DIR:-/opt/athrBOX}/hub.toml"
         target: /run/athrBOX/hub.toml
@@ -57,80 +58,30 @@ services:
         read_only: true
         bind:
           create_host_path: false
-      - tailscale-sock:/var/run/tailscale:ro                 # tailscaled socket for `tailscale status` (verify connect works on :ro before go-live)
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8787/healthz', timeout=3)"]
       interval: 30s
       timeout: 5s
       retries: 3
 
-  tailscale:
-    # Pinned tag + digest (current stable at first deploy, 2026-11-18). v1.78.1 crash-looped here:
-    # containerboot exited with "failed running server: http: Server closed" right after applying
-    # TS_SERVE_CONFIG with the health check enabled. Env names and the containerboot path were
-    # checked against this image.
-    image: tailscale/tailscale:v1.104.7@sha256:72c1e19e0aedca96b8533bbb0b4368564410ff20b17e53b804eb6c1f04a31be4
-    container_name: athrBOX-tailscale
-    hostname: "${TS_HOSTNAME:-athrbox}"                     # becomes <hostname>.<TAILNET_NAME>.ts.net
-    restart: unless-stopped
-    # Outbound only: there is no published-port section anywhere in this file.
-    # The auth key is read from a file on the VM, never written in this file. Once the node has
-    # joined, the state volume is enough (the file must still exist for the bind mount; it may be empty).
-    entrypoint: ["/bin/sh", "-c", "TS_AUTHKEY=\"$$(cat /run/tsconfig/ts_authkey 2>/dev/null || true)\" exec /usr/local/bin/containerboot"]
-    environment:
-      TS_STATE_DIR: /var/lib/tailscale
-      TS_USERSPACE: "true"                                   # no /dev/net/tun, no NET_ADMIN
-      TS_ACCEPT_DNS: "false"
-      TS_SOCKET: /var/run/tailscale/tailscaled.sock
-      TS_SERVE_CONFIG: /run/tsconfig/serve.json
-      # Tag only. Never add route or exit-node advertising here (the deploy test and the
-      # workflow both fail on it).
-      TS_EXTRA_ARGS: "${TS_EXTRA_ARGS:---advertise-tags=tag:athrbox}"
-      TS_AUTH_ONCE: "true"                                   # use the auth key only when the node is not yet logged in
-      TS_ENABLE_HEALTH_CHECK: "true"
-      TS_LOCAL_ADDR_PORT: "127.0.0.1:9002"                   # /healthz, reachable only inside the namespace
-    volumes:
-      - tailscale-state:/var/lib/tailscale                   # node identity survives restarts and redeploys
-      - tailscale-sock:/var/run/tailscale
-      - type: bind
-        source: "${ATHRBOX_DIR:-/opt/athrBOX}/serve.json"
-        target: /run/tsconfig/serve.json
-        read_only: true
-        bind:
-          create_host_path: false
-      - type: bind
-        source: "${ATHRBOX_DIR:-/opt/athrBOX}/ts_authkey"
-        target: /run/tsconfig/ts_authkey
-        read_only: true
-        bind:
-          create_host_path: false
-    extra_hosts:
-      - "host.docker.internal:host-gateway"                  # reach Beszel / Uptime Kuma on the VM host
-    cap_drop: [ALL]                                          # userspace mode needs no capabilities (verify on first start)
-    security_opt: ["no-new-privileges:true"]
-    healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9002/healthz"]
-      interval: 15s
-      timeout: 5s
-      retries: 5
-      start_period: 60s
-
   publisher:
-    # Public snapshot -> gh-pages (hub/publish.py): export, publish gate, one parentless commit.
-    # Off until /opt/athrBOX/publish/token exists (logs "publish disabled"), so deploying this
-    # container does not publish. Own uid 10002: it cannot read the hub's secrets/, and the hub
-    # (10001) cannot read the publish token. It reads the private page over the shared namespace.
-    image: "${ATHRBOX_IMAGE:?set ATHRBOX_IMAGE}:${IMAGE_TAG:?set IMAGE_TAG}"
+    # Public snapshot -> the public-snapshot git remote (hub/publish.py): export, publish gate, one
+    # parentless commit. Off until /opt/athrBOX/publish/token exists (logs "publish disabled"), so
+    # deploying this container does not publish. Own uid 10002: it cannot read the hub's secrets/,
+    # and the hub (10001) cannot read the publish token. It reads the private page over the compose
+    # network (http://athrBOX:8787/page.json).
+    #
+    # Same build as the hub: there is no registry image to pull, and Compose builds each service
+    # from the same context. BuildKit caches the layers, so the second build is cheap.
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
     container_name: athrBOX-publisher
     restart: unless-stopped
-    network_mode: "service:tailscale"
     init: true
     user: "10002:10002"
     entrypoint: ["python", "-m", "hub.publish", "--loop"]
     depends_on:
-      tailscale:
-        condition: service_healthy
-        restart: true
       athrBOX:
         condition: service_healthy
     read_only: true
@@ -139,6 +90,7 @@ services:
     tmpfs: ["/tmp"]
     environment:
       ATHRBOX_PUBLISH_DIR: /run/athrBOX-publish
+      ATHRBOX_PUBLISH_SOURCE: "http://athrBOX:8787/page.json"
     volumes:
       - type: bind
         source: "${ATHRBOX_DIR:-/opt/athrBOX}/publish"
@@ -150,7 +102,7 @@ services:
   docker-proxy:
     # Exact-path allowlist proxy: only GET /containers/json (optionally /vNN.NN/ prefixed) is
     # forwarded; inspect, logs, exec, archive, export and every write method answer 403, and only
-    # the tailscale container (the hub shares its network namespace) may connect.
+    # the athrBOX container may connect.
     # Flag names, port 2375 and user 65534 checked against the image (`-help`) at the first
     # deploy (2026-11-18); pinned to the version that ran then (1.13.2) by digest.
     image: wollomatic/socket-proxy:1.13.2@sha256:ff95d6ff6c27853005ef85eb8f4ab5923dc3d2f1e055f98fb6aeeaceec3fe848
@@ -160,7 +112,7 @@ services:
     command:
       - "-loglevel=info"
       - "-listenip=0.0.0.0"
-      - "-allowfrom=tailscale"
+      - "-allowfrom=athrBOX"
       - "-allowGET=^(/v[0-9.]+)?/containers/json$$"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
@@ -170,7 +122,45 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
 
+  newt:
+    # Pangolin site connector for the site on athr-rp-01 (Gerbil/Pangolin access layer). Userspace
+    # WireGuard: outbound only, no NET_ADMIN and no /dev/net/tun, so it needs no capabilities and
+    # publishes nothing. Pangolin's two public resources (hub.<domain>, ingest.<domain>) target
+    # http://athrBOX:8787 on the compose network.
+    #
+    # Config comes from a compose secret, never the environment: /opt/athrBOX/newt-config.secret is
+    # a JSON object {"id": ..., "secret": ..., "endpoint": "https://pangolin.<domain>"}. The
+    # operator copies it from the site's Newt install dialog in the Pangolin dashboard.
+    # Pin the digest next: the 1.22.2 image was published as
+    # docker.io/fosrl/newt@sha256:811c1b8c383f344b60e9a264bcc4b087496de9b4a56637e7fc78e3b43c587f34
+    # (`docker buildx imagetools inspect fosrl/newt:1.22.2`).
+    image: fosrl/newt:1.22.2   # TODO: pin digest; latest stable at the 2026-12-14 rewrite
+    container_name: athrBOX-newt
+    restart: unless-stopped
+    init: true
+    depends_on:
+      athrBOX:
+        condition: service_started
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp"]                                        # newt writes its health file here
+    environment:
+      CONFIG_FILE: /run/secrets/newt-config
+      HEALTH_FILE: /tmp/healthy
+    secrets:
+      - newt-config
+    healthcheck:
+      test: ["CMD-SHELL", "[ -f /tmp/healthy ]"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+secrets:
+  newt-config:
+    # Read by the Docker daemon (root) at start, so it may be root:root 0600 on the host.
+    file: "${ATHRBOX_DIR:-/opt/athrBOX}/newt-config.secret"
+
 volumes:
   athrBOX-data:
-  tailscale-state:
-  tailscale-sock:
