@@ -42,7 +42,7 @@
   "usageDays[].byMachine[].tokens.input": "number", "usageDays[].byMachine[].tokens.output": "number", "usageDays[].byMachine[].tokens.cacheRead": "number", "usageDays[].byMachine[].tokens.cacheWrite": "number", "usageDays[].byMachine[].tokens.reasoning": "number",
   "usageDays[].byModel[].tokens.input": "number", "usageDays[].byModel[].tokens.output": "number", "usageDays[].byModel[].tokens.cacheRead": "number", "usageDays[].byModel[].tokens.cacheWrite": "number", "usageDays[].byModel[].tokens.reasoning": "number",
 
-  "quota[].account": "code", "quota[].agent": "enum:claude-code|codex|antigravity|opencode", "quota[].window": "enum:5h|7d",
+  "quota[].account": "code", "quota[].agent": "enum:claude-code|codex|antigravity|opencode", "quota[].window": "enum:5h|7d|30d",
   "quota[].usedPct": "number", "quota[].resetsAt": "iso", "quota[].sampledAt": "iso",
   "quota[].history[].t": "iso", "quota[].history[].usedPct": "number",
 

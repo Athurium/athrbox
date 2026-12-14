@@ -32,7 +32,7 @@ DETAIL_DAYS = 90                      # usageDays and code.commits
 ACTIVITY_MAX = 50
 CODE_COMMITS_MAX = 500
 SOURCE_RANK = {"github": 0, "gitea": 1, "local": 2}
-WINDOW = {"5h": timedelta(hours=5), "7d": timedelta(days=7)}
+WINDOW = {"5h": timedelta(hours=5), "7d": timedelta(days=7), "30d": timedelta(days=30)}
 STATUS_RANK = {"down": 0, "paused": 1, "pending": 2, "maintenance": 3, "unknown": 4, "up": 5}
 
 

@@ -18,7 +18,7 @@ a full private view that is internet-reachable behind Pangolin SSO, and a saniti
 | | Data | Source |
 |---|---|---|
 | **AI usage** | Requests, tokens, cache hits and API-equivalent cost per day, hour, model and project | A probe on each computer reads the local Claude Code, Codex, Antigravity and OpenCode logs and session databases |
-| **Quotas** | Claude (7 days / 5 hours), Codex and Antigravity windows, with the subscription plan: used %, reset time, pace. OpenCode exposes no quota windows, so it has no quota card | Claude and Antigravity statusline samples, Codex log events |
+| **Quotas** | Claude (7 days / 5 hours), Codex and Antigravity windows, OpenCode's rolling / weekly / monthly windows, with the subscription plan: used %, reset time, pace | Claude and Antigravity statusline samples, Codex log events, and Paseo's cached usage reports (cache-only: no vendor call, no credentials) |
 | **Agent runtimes** | CLI versions, running processes, active sessions per machine, for Claude Code, Codex, Antigravity and OpenCode | Probe |
 | **Code activity** | Contribution heatmap, commit log, weekday and hour-of-day rhythm | GitHub API, Gitea API, local `git log` |
 | **Machines** | CPU, memory, disk, uptime, online state, 24-hour history | [Beszel](https://beszel.dev) agents on every host, read through a read-only account |

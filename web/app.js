@@ -403,7 +403,7 @@ function rollAll(){
 }
 
 /* quota pace (shared by overview and usage) */
-G.WMS = {'7d': 7 * 864e5, '5h': 5 * 36e5};
+G.WMS = {'7d': 7 * 864e5, '5h': 5 * 36e5, '30d': 30 * 864e5};
 G.pace = (q, now) => {
   const reset = Date.parse(q.resetsAt || ''), W = G.WMS[q.window] || 7 * 864e5;
   if(!isFinite(reset)) return {e: 0, reset: NaN, hot: false, txt: ''};

@@ -431,6 +431,15 @@ class PageTest(unittest.TestCase):
         self.assertEqual(q["usedPct"], 3)
         self.assertEqual([h["usedPct"] for h in q["history"]], [2, 3])   # window start is inclusive
 
+    def test_quota_monthly_window_is_nominal_30_days(self):
+        # OpenCode's billing-cycle allowance (CONTRACT §1.1 "Quota windows"): 30 nominal days before the reset
+        c = self.conn
+        for t, pct in (("2026-10-21T23:59:59Z", 1), ("2026-10-22T00:00:00Z", 2), ("2026-11-17T01:00:00Z", 26)):
+            c.execute("INSERT INTO quota VALUES('a_3', 'opencode', '30d', ?, ?, '2026-11-21T00:00:00Z', 'A')", (t, pct))
+        (q,) = self.build({**CFG, "accounts": {"a_3": "M"}})["quota"]
+        self.assertEqual((q["account"], q["window"], q["usedPct"]), ("M", "30d", 26))
+        self.assertEqual([h["usedPct"] for h in q["history"]], [2, 26])
+
     def test_html_escapes_line_separators(self):
         out = page.html({"title": "a b c"}, page.MARKER)
         self.assertNotIn(" ", out)

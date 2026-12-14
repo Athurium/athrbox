@@ -392,7 +392,7 @@ class ExportTest(unittest.TestCase):
         self.assertEqual(len(pubm["usageDays"][0]["byProject"]), 1)
         cfg = write_cfg(self.tmp.name, CFG_TEXT.replace('hidden = []', 'hidden = ["byProject", "jobs"]'))
         pub, ctx = self.run_export(cfg=cfg)
-        self.assertEqual([q["account"] for q in pub["quota"]], ["K", "L", "L"])
+        self.assertEqual([q["account"] for q in pub["quota"]], ["K", "L", "L", "M", "M"])
         self.assertEqual(pub["today"]["byModel"][-1]["model"], "other")
         self.assertEqual((pub["today"]["byProject"], pub["jobs"]), ([], []))
         self.assertEqual((pub["usageDays"][0]["byProject"], len(pub["usageDays"][0]["byMachine"])), ([], 1))
@@ -431,7 +431,7 @@ class ExportTest(unittest.TestCase):
         self.assertEqual(m["history"][0]["diskPct"], 40.0)                 # public since 2026-11-27
         self.assertIsNone(pub["runtimes"][0]["version"])
         self.assertIsNone(pub["services"][0]["machine"])
-        self.assertEqual([q["account"] for q in pub["quota"]], ["K", "L", "L"])
+        self.assertEqual([q["account"] for q in pub["quota"]], ["K", "L", "L", "M", "M"])
         for k in ("code", "warnings"):
             self.assertNotIn(k, pub)
         # a public day: totals, agents, models, machine codes, and projects as today.byProject shows them;

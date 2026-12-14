@@ -3,7 +3,9 @@
 Claude: the statusline tap (scripts/statusline-tap.sh) appends the statusline's
 `rate_limits` to a JSONL file. Codex: token_count events in its transcripts carry
 `rate_limits`. Antigravity: its statusline tap (scripts/agy-statusline-tap.sh) appends
-the `quota` buckets and `plan_tier`. Idle sessions report stale (lower) values, and usage only grows within
+the `quota` buckets and `plan_tier`. Paseo: the locally running daemon's cached usage
+reports (probe/paseo.py) add the windows of every agent it follows, OpenCode included.
+Idle sessions report stale (lower) values, and usage only grows within
 one reset window, so each window is reported as a running maximum.
 
 The exception is a reset inside a window (the user resets the limit by hand: usage falls,
@@ -17,6 +19,8 @@ import re
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+
+from . import paseo
 
 UTC = timezone.utc
 CLAUDE_WINDOWS = {"five_hour": "5h", "seven_day": "7d"}
@@ -250,16 +254,21 @@ def collect(cfg, days=8, now=None):
     return collect_with_plans(cfg, days, now)[0]
 
 
-def collect_with_plans(cfg, days=8, now=None):
+def collect_with_plans(cfg, days=8, now=None, warn=None):
     """(quota samples, plans). plans: one {"account", "agent", "plan", "seenAt"} per agent whose plan is
     known here (CONTRACT §1.1 "Plans"); Antigravity's comes from its statusline tap. seenAt: when the
     plan was observed (Codex: its transcript line; Claude: the profile fetch, else now), so that between
-    machines the newest observation wins, not the last report."""
-    since = (now or time.time()) - days * 86400
+    machines the newest observation wins, not the last report.
+
+    Paseo's cached reports add their own samples and plans beside these (CONTRACT §1.1 "Paseo quota"):
+    every sample keeps the time the daemon fetched it, so the hub's latest-sample rule lets the fresher
+    source win without any precedence here. `warn` receives one human line per skipped reason."""
+    now = now if now is not None else time.time()
+    since = now - days * 86400
     salt = cfg.get("account_salt", "athrBOX")
     raw, (codex_seen, codex_plan) = _codex_scan(cfg["codex_roots"], since)
     agy_raw, agy_account, (agy_seen, agy_plan) = antigravity_samples(cfg.get("antigravity_quota_samples", []), since, now)
-    out, plans = [], []
+    out, plans = [], {}
     for agent, account, samples, (plan, seen) in (
             ("claude-code", claude_account(), claude_samples(cfg.get("claude_quota_samples", []), since), claude_plan()),
             ("codex", codex_account(), _envelope(raw), (plan_label(codex_plan), codex_seen)),
@@ -268,9 +277,33 @@ def collect_with_plans(cfg, days=8, now=None):
         out += [{"account": code, "agent": agent, "window": w, "usedPct": pct,
                  "resetsAt": _zulu(reset), "sampledAt": _zulu(t)} for t, w, pct, reset in samples]
         if plan and account:
-            try:
-                seen_at = _zulu(seen or now or time.time())
-            except (OverflowError, ValueError, OSError):        # an odd time never stops the push
-                seen_at = _zulu(now or time.time())
-            plans.append({"account": code, "agent": agent, "plan": plan, "seenAt": seen_at})
-    return out, plans
+            plans[code, agent] = (seen if seen is not None else float(now), plan)
+    rows = {(r["account"], r["agent"], r["window"], r["sampledAt"]): r for r in out}
+    paseo_samples, paseo_plans = paseo.collect(cfg, now=now, warn=warn)
+    for account, agent, window, pct, reset, sampled in paseo_samples:
+        try:
+            row = {"account": account_code(account, salt), "agent": agent, "window": window, "usedPct": pct,
+                   "resetsAt": _zulu(reset), "sampledAt": _zulu(sampled)}
+        except (OverflowError, ValueError, OSError):            # a daemon with an odd clock never stops the push
+            continue
+        rows[row["account"], agent, window, row["sampledAt"]] = row
+    for account, agent, plan, seen in paseo_plans:
+        label = plan_label(plan)
+        if label and account:
+            code = account_code(account, salt)
+            if seen >= plans.get((code, agent), (0, ""))[0]:     # between sources the newer sighting wins
+                plans[code, agent] = (seen, label)
+    return list(rows.values()), _plan_rows(plans, now)
+
+
+def _plan_rows(plans, now):
+    """The plans envelope, one row per (account, agent); an odd observation time becomes now (a bad
+    clock never stops the push)."""
+    rows, fallback = [], _zulu(now)
+    for (code, agent), (seen, label) in sorted(plans.items()):
+        try:
+            at = _zulu(seen)
+        except (OverflowError, ValueError, OSError):
+            at = fallback
+        rows.append({"account": code, "agent": agent, "plan": label, "seenAt": at})
+    return rows
