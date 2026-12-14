@@ -1,4 +1,4 @@
-/* glassbox background art: a library of 19 dot-matrix pieces drawn from today's usage, one per day (rotated by date).
+/* AthuriumBox background art: a library of 19 dot-matrix pieces drawn from today's usage, one per day (rotated by date).
    Used by web/app.js (G.boot -> art()). No text here: names and captions are i18n keys in web/i18n.js.
 
    THIRD-PARTY: templates 10-20 are adapted from pieces of ascii.rest (github.com/bas3line/ascii):
@@ -4528,5 +4528,5 @@ function create(cv, inputs, o){
       try{ draw(tm); }catch(e){ broken = true; console.error('art', id, e); } },
     relayout(){ draw = null; }};
 }
-window.GLASSBOX_ART = {ENABLED, create, pick: date => pickDay(dayOf(date))};
+window.ATHRBOX_ART = {ENABLED, create, pick: date => pickDay(dayOf(date))};
 })();

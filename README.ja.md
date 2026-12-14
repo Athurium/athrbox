@@ -1,6 +1,6 @@
 <div align="center">
 
-# glassbox
+# AthuriumBox
 
 **複数のコンピューターにまたがる AI 支援開発のための、セルフホスト型コックピット。**
 
@@ -84,8 +84,8 @@ tailnet 内ではすべてを見られるプライベートビュー、外部に
 必要なもの：Python 3.12（標準ライブラリのみ）、デプロイホストの Docker Compose、Tailscale アカウント。GitHub、Gitea、Beszel、Uptime Kuma は任意のデータソースです。
 
 ```sh
-python3 -m probe --config ~/.glassbox/probe.toml push      # on each computer, after install-probe.md
-docker exec glassbox glassbox-entrypoint collect all        # on the hub
+python3 -m probe --config ~/.athrBOX/probe.toml push       # on each computer, after install-probe.md
+docker exec athrBOX athrBOX-entrypoint collect all          # on the hub
 python3 -m unittest discover -s tests                       # tests, no dependencies
 ```
 
@@ -104,7 +104,7 @@ tests/     unit tests and red-team samples
 
 ## クレジット
 
-[iamcheyan/svc-dashboard](https://github.com/iamcheyan/svc-dashboard) に着想を得ています。1 つのプライベートなダッシュボードと、GitHub Pages 上の無害化した公開スナップショットという発想です。glassbox は複数のコンピューター向けに書き直したもので、fork ではありません。
+[iamcheyan/svc-dashboard](https://github.com/iamcheyan/svc-dashboard) に着想を得ています。1 つのプライベートなダッシュボードと、GitHub Pages 上の無害化した公開スナップショットという発想です。AthuriumBox は複数のコンピューター向けに書き直したもので、fork ではありません。
 
 ## ライセンス
 

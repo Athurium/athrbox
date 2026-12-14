@@ -160,7 +160,7 @@ class QuotaTest(unittest.TestCase):
             finally:
                 quota._read_json = old
             self.assertEqual(q, [])
-            self.assertEqual(plans, [{"account": quota.account_code("u-1", "glassbox"), "agent": "claude-code", "plan": "Pro",
+            self.assertEqual(plans, [{"account": quota.account_code("u-1", "athrBOX"), "agent": "claude-code", "plan": "Pro",
                                       "seenAt": "2023-11-14T22:13:20Z"}])
             self.assertNotIn("example.org", json.dumps(plans))
             for odd in (1e20, float("inf"), 2.6e14, -5, True, "x"):            # an odd fetch time never stops the push
@@ -205,8 +205,8 @@ class QuotaTest(unittest.TestCase):
                 "gemini-weekly": {"remaining_fraction": 0.5, "reset_time": "2030-01-07T00:00:00Z"}}})])
             q, plans = quota.collect_with_plans({"codex_roots": [], "antigravity_quota_samples": [str(p)]}, now=1_893_456_100)
             agy = [x for x in q if x["agent"] == "antigravity"]
-            self.assertEqual([(x["account"], x["window"], x["usedPct"]) for x in agy], [(quota.account_code("h1", "glassbox"), "7d", 50.0)])
-            self.assertIn({"account": quota.account_code("h1", "glassbox"), "agent": "antigravity", "plan": "Google AI Pro",
+            self.assertEqual([(x["account"], x["window"], x["usedPct"]) for x in agy], [(quota.account_code("h1", "athrBOX"), "7d", 50.0)])
+            self.assertIn({"account": quota.account_code("h1", "athrBOX"), "agent": "antigravity", "plan": "Google AI Pro",
                            "seenAt": "2030-01-01T00:00:00Z"}, plans)
 
     def test_antigravity_tap_records_without_the_email_and_passes_input_through(self):
@@ -220,7 +220,7 @@ class QuotaTest(unittest.TestCase):
                                "quota": {"gemini-5h": {"remaining_fraction": 1, "reset_time": unused_reset, "reset_in_seconds": 9},
                                          "gemini-weekly": {"remaining_fraction": frac, "reset_time": "2030-01-07T00:00:00Z"}}})
         with tempfile.TemporaryDirectory() as d:
-            env = {"PATH": path, "GLASSBOX_DATA": d, "GLASSBOX_TAP_SYNC": "1"}
+            env = {"PATH": path, "ATHRBOX_DATA": d, "ATHRBOX_TAP_SYNC": "1"}
             # an unused bucket's reset time moves every call: not news; a changed fraction is
             for x in (inp("2030-01-01T05:00:00Z"), inp("2030-01-01T05:00:07Z"), inp("2030-01-01T05:00:09Z", 0.4)):
                 out = subprocess.run(["sh", str(tap), "cat"], input=x, capture_output=True, text=True, env=env, timeout=20)
@@ -244,7 +244,7 @@ class QuotaTest(unittest.TestCase):
                          + json.dumps({"ts": 99_999_999_999, "sample": {"a": "h_z", "p": "Ultra", "q": {}}}) + "\n"
                          + json.dumps({"ts": t0 + 60, "sample": {"a": "h_real", "q": good["q"]}}) + "\n")
             q, plans = quota.collect_with_plans({"codex_roots": [], "antigravity_quota_samples": [str(p)]}, now=t0 + 100)
-            code = quota.account_code("h_real", "glassbox")
+            code = quota.account_code("h_real", "athrBOX")
             self.assertEqual({x["account"] for x in q if x["agent"] == "antigravity"}, {code})
             self.assertIn({"account": code, "agent": "antigravity", "plan": "Pro", "seenAt": "2030-01-01T00:00:00Z"}, plans)
 

@@ -1,6 +1,6 @@
 <div align="center">
 
-# glassbox
+# AthuriumBox
 
 **面向多台电脑 AI 辅助开发的自托管驾驶舱。**
 
@@ -84,8 +84,8 @@ tailnet 内有完整的私有视图，另有一份脱敏的公开快照，任何
 环境要求：Python 3.12（仅标准库）、部署主机上的 Docker Compose、一个 Tailscale 账号。GitHub、Gitea、Beszel 和 Uptime Kuma 是可选的数据源。
 
 ```sh
-python3 -m probe --config ~/.glassbox/probe.toml push      # on each computer, after install-probe.md
-docker exec glassbox glassbox-entrypoint collect all        # on the hub
+python3 -m probe --config ~/.athrBOX/probe.toml push       # on each computer, after install-probe.md
+docker exec athrBOX athrBOX-entrypoint collect all          # on the hub
 python3 -m unittest discover -s tests                       # tests, no dependencies
 ```
 
@@ -104,7 +104,7 @@ tests/     unit tests and red-team samples
 
 ## 致谢
 
-灵感来自 [iamcheyan/svc-dashboard](https://github.com/iamcheyan/svc-dashboard)：一个私有仪表盘，加一份发布在 GitHub Pages 上的脱敏公开快照。glassbox 是面向多台电脑的重写版本，不是 fork。
+灵感来自 [iamcheyan/svc-dashboard](https://github.com/iamcheyan/svc-dashboard)：一个私有仪表盘，加一份发布在 GitHub Pages 上的脱敏公开快照。AthuriumBox 是面向多台电脑的重写版本，不是 fork。
 
 ## 许可证
 

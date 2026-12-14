@@ -1,5 +1,5 @@
 {
- "schema": "glassbox.page/1",
+ "schema": "athrBOX.page/1",
  "view": "private",
  "generatedAt": "2026-11-17T10:30:00+09:00",
  "tz": "Asia/Tokyo",
@@ -2930,7 +2930,7 @@
    "memBytes": 160000000.0
   },
   {
-   "name": "glassbox",
+   "name": "athrBOX",
    "kind": "container",
    "machine": "V",
    "status": "up",

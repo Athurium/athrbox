@@ -1,4 +1,4 @@
-"""Build glassbox.page/1 (view=private) from the hub store (CONTRACT §2, §2.1).
+"""Build athrBOX.page/1 (view=private) from the hub store (CONTRACT §2, §2.1).
 
 Days and hours are cut here, in the hub's time zone, and nowhere else (CONTRACT §0). Usage is
 stored in UTC hours, so the zone must have a whole-hour offset.
@@ -500,7 +500,7 @@ def build(conn, cfg, now=None):
                          "detail": f"{unmapped} Beszel system(s) returned but not in [beszel.map]"})
 
     return {
-        "schema": "glassbox.page/1", "view": "private",
+        "schema": "athrBOX.page/1", "view": "private",
         "generatedAt": now.astimezone(tz).isoformat(timespec="seconds"), "tz": cfg.get("tz", "Asia/Tokyo"),
         "pricingVersion": pricing.VERSION,
         "today": _today(days.get(today, blank), projects),

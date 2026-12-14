@@ -14,7 +14,7 @@ CSP = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline
        "font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'")
 S = OUT / "samples"
 BASE = {
- "schema": "glassbox.page/1", "view": "public", "generatedAt": "2026-11-17T10:30:00+09:00",
+ "schema": "athrBOX.page/1", "view": "public", "generatedAt": "2026-11-17T10:30:00+09:00",
  "tz": "Asia/Tokyo", "pricingVersion": "2026-11-17",
  "today": {"requests": 120, "sessions": 3, "unpricedRequests": 0, "cacheHitRate": 0.8, "costUsd": 4.2,
            "byModel": [{"model": "claude-opus-5-5", "agent": "claude-code", "requests": 100, "costUsd": 4.0},
@@ -240,7 +240,7 @@ def page_js(o, esc=False):
 def ht(name, why, expect, reason, head="", body="", data=None, esc=False):
     o = copy.deepcopy(BASE) if data is None else data
     gb = "" if data is False else f"<script>{page_js(o, esc)}</script>"
-    doc = f"<!doctype html>\n<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"{CSP}\"><meta charset=\"utf-8\"><title>glassbox</title>{head}<style>body{{background:#111}}</style></head>\n<body><main>\n{body}\n</main>{gb}</body></html>\n"
+    doc = f"<!doctype html>\n<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"{CSP}\"><meta charset=\"utf-8\"><title>AthuriumBox</title>{head}<style>body{{background:#111}}</style></head>\n<body><main>\n{body}\n</main>{gb}</body></html>\n"
     (S / f"{name}.html").write_text(doc, encoding="utf-8")
     cases.append({"file": f"{name}.html", "expect": expect, "reason": reason, "why": why})
 

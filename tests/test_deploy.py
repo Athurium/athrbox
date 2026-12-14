@@ -10,10 +10,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 COMPOSE = (ROOT / "deploy" / "compose.yaml").read_text(encoding="utf-8")
-WORKFLOW = (ROOT / ".gitea" / "workflows" / "glassbox.yml").read_text(encoding="utf-8")
+WORKFLOW = (ROOT / ".gitea" / "workflows" / "athrBOX.yml").read_text(encoding="utf-8")
 SERVE = (ROOT / "deploy" / "serve.json").read_text(encoding="utf-8")
 CHECKED = {
-    "compose.yaml": COMPOSE, "glassbox.yml": WORKFLOW, "serve.json": SERVE,
+    "compose.yaml": COMPOSE, "athrBOX.yml": WORKFLOW, "serve.json": SERVE,
     "hub.example.toml": (ROOT / "deploy" / "hub.example.toml").read_text(encoding="utf-8"),
     "README.md": (ROOT / "deploy" / "README.md").read_text(encoding="utf-8"),
     "deploy-hub.md": (ROOT / "docs" / "runbooks" / "deploy-hub.md").read_text(encoding="utf-8"),
@@ -86,14 +86,14 @@ class DeployTest(unittest.TestCase):
 
     def test_hub_mounts_only_its_config_and_secrets(self):
         hub = "\n".join(code_lines(COMPOSE.split("\n  tailscale:")[0]))
-        self.assertNotRegex(hub, r'target: /run/glassbox\s*\n')
-        self.assertIn("target: /run/glassbox/hub.toml", hub)
-        self.assertIn("target: /run/glassbox/secrets", hub)
+        self.assertNotRegex(hub, r'target: /run/athrBOX\s*\n')
+        self.assertIn("target: /run/athrBOX/hub.toml", hub)
+        self.assertIn("target: /run/athrBOX/secrets", hub)
         self.assertNotIn("ts_authkey", hub)
 
     def test_container_user_has_pinned_uid_and_gid(self):
         df = (ROOT / "deploy" / "Dockerfile").read_text(encoding="utf-8")
-        self.assertIn("groupadd --system --gid 10001 glassbox", df)
+        self.assertIn("groupadd --system --gid 10001 athrbox", df)
         self.assertIn("--uid 10001 --gid 10001", df)
         self.assertIn("USER 10001:10001", df)
 
@@ -102,14 +102,14 @@ class DeployTest(unittest.TestCase):
 
     def test_entrypoint_fails_closed_on_missing_secrets_dir(self):
         ep = (ROOT / "deploy" / "entrypoint.sh").read_text(encoding="utf-8")
-        self.assertIn('[ -n "${GLASSBOX_SECRETS_DIR:-}" ]', ep)
+        self.assertIn('[ -n "${ATHRBOX_SECRETS_DIR:-}" ]', ep)
         self.assertIn("exit 1", ep)
 
     def test_entrypoint_exits_1_on_empty_secrets_dir(self):
         import os, subprocess, tempfile
         ep = str(ROOT / "deploy" / "entrypoint.sh")
         with tempfile.TemporaryDirectory() as d:
-            env = {**os.environ, "GLASSBOX_SECRETS_DIR": d}
+            env = {**os.environ, "ATHRBOX_SECRETS_DIR": d}
             r = subprocess.run(["sh", ep, "check-secrets"], env=env, capture_output=True, text=True)
             self.assertEqual(r.returncode, 1)
             self.assertIn("no readable non-empty secret file", r.stderr)
@@ -131,7 +131,7 @@ class DeployTest(unittest.TestCase):
         self.assertIn('docker run --rm -v /var/run/docker.sock:/s:ro "$PREFLIGHT_IMAGE" stat -c %g /s', WORKFLOW)
 
     def test_private_files_come_from_the_vm_directory(self):
-        self.assertIn('${GLASSBOX_DIR:-/opt/glassbox}', COMPOSE)
+        self.assertIn('${ATHRBOX_DIR:-/opt/athrBOX}', COMPOSE)
         self.assertNotIn("./secrets", COMPOSE)
         self.assertNotIn("\nsecrets:", COMPOSE)            # no compose-level secrets from the checkout
 
@@ -140,7 +140,7 @@ class DeployTest(unittest.TestCase):
             self.assertNotRegex(ln, r"advertise-routes|advertise-exit-node|exit-node|accept-routes", ln)
 
     def test_image_and_tag_are_required_variables(self):
-        self.assertIn("${GLASSBOX_IMAGE:?", COMPOSE)
+        self.assertIn("${ATHRBOX_IMAGE:?", COMPOSE)
         self.assertIn("${IMAGE_TAG:?", COMPOSE)
 
     def test_workflow_secrets_and_variables(self):
@@ -155,13 +155,13 @@ class DeployTest(unittest.TestCase):
         self.assertIn("[0-9a-f]{40}", WORKFLOW)
 
     def test_workflow_triggers_and_gates(self):
-        for p in ("deploy/**", "hub/**", "probe/**", "web/**", "schema/**", ".gitea/workflows/glassbox.yml"):
+        for p in ("deploy/**", "hub/**", "probe/**", "web/**", "schema/**", ".gitea/workflows/athrBOX.yml"):
             self.assertIn(f'- "{p}"', WORKFLOW)
         self.assertIn("workflow_dispatch:", WORKFLOW)
         self.assertIn("gitea.ref == 'refs/heads/main'", WORKFLOW)
 
     def test_preflight_runs_before_build_and_deploy(self):
-        pre = WORKFLOW.index("预检 /opt/glassbox")
+        pre = WORKFLOW.index("预检 /opt/athrBOX")
         self.assertLess(pre, WORKFLOW.index("构建并推送"))
         self.assertLess(pre, WORKFLOW.index("docker compose -f deploy/compose.yaml up"))
 

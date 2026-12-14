@@ -1,4 +1,4 @@
-"""glassbox probe: turns this machine's Claude Code / Codex logs (and later quota, git
+"""athrBOX-probe: turns this machine's Claude Code / Codex logs (and later quota, git
 and runtime facts) into the aggregate report defined by schema/CONTRACT.md §1.
 
 Standard library only (Python 3.12). Nothing it reports contains conversation text,

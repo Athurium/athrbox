@@ -86,7 +86,7 @@ def bundle_problems(doc, page):
 
 def load_dict(path=I18N):
     text = path.read_text(encoding="utf-8")
-    start = text.index("window.GLASSBOX_I18N = ") + len("window.GLASSBOX_I18N = ")
+    start = text.index("window.ATHRBOX_I18N = ") + len("window.ATHRBOX_I18N = ")
     body = text[start:].rstrip().rstrip(";")
     return json.loads(body)
 

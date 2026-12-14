@@ -1,8 +1,8 @@
-/* glassbox pages: #/ overview (c-v9), #/usage, #/code, #/machines, #/services. All interface text goes
+/* AthuriumBox pages: #/ overview (c-v9), #/usage, #/code, #/machines, #/services. All interface text goes
    through t() (web/i18n.js); data text (project names, commit titles, model names) is shown as is. */
 (function(){
 'use strict';
-const G = window.GLASSBOX_APP, D = G.D, P = G.pages, F = G.F, t = G.t, esc = G.esc, T = G.T, bd = G.bd, C = G.C;
+const G = window.ATHRBOX_APP, D = G.D, P = G.pages, F = G.F, t = G.t, esc = G.esc, T = G.T, bd = G.bd, C = G.C;
 const sum = G.sum, max = G.max;
 const PUBLIC = D.view === 'public';
 const AGENTS = G.AGENTS.map(a => a.id);

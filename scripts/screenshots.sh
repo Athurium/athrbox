@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Take the five README screenshots (en, 1440x900) from a glassbox page.
+# Take the five README screenshots (en, 1440x900) from an AthuriumBox page.
 # Usage: scripts/screenshots.sh [base-url] [out-dir]
 #   base-url  default https://status.itms.work (the public snapshot linked from the README)
 #   out-dir   default docs/screenshots

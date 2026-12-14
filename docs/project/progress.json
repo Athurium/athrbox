@@ -1,5 +1,5 @@
 {
-  "project": "glassbox",
+  "project": "athrBOX",
   "tier": 3,
   "updated": "2026-11-23",
   "steps": {
@@ -53,7 +53,7 @@
     },
     "S14": {
       "status": "done",
-      "note": "2026-11-18: glassbox probes on dev Mac (launchd) and Windows (Task Scheduler) report to the hub, same salt; Beszel agents on dev Mac (own launchd plist, brew binary), MacBook Pro (release binary 0.21.2, verified checksum, user LaunchAgent) and Windows (by that machine's agent, firewall limited to the Beszel host); all 5 machines online with current values from Beszel 1m records (489a10b)"
+      "note": "2026-11-18: AthuriumBox probes on dev Mac (launchd) and Windows (Task Scheduler) report to the hub, same salt; Beszel agents on dev Mac (own launchd plist, brew binary), MacBook Pro (release binary 0.21.2, verified checksum, user LaunchAgent) and Windows (by that machine's agent, firewall limited to the Beszel host); all 5 machines online with current values from Beszel 1m records (489a10b)"
     },
     "S15": {
       "status": "done",

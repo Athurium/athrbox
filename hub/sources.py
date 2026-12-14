@@ -27,7 +27,7 @@ from datetime import datetime, timedelta, timezone
 from . import db
 
 UTC = timezone.utc
-UA = "glassbox-hub"
+UA = "athrBOX-hub"
 OVERLAP = timedelta(days=30)
 VIS_TTL = 6 * 3600
 

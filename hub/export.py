@@ -1,4 +1,4 @@
-"""Public export: build the public glassbox.page/1 from the private one (CONTRACT §3).
+"""Public export: build the public athrBOX.page/1 from the private one (CONTRACT §3).
 
 The public page is rebuilt from schema/public_fields.json (rule 1), never trimmed from the
 private one: a path not in that table cannot reach the output. On the way:
@@ -247,7 +247,7 @@ def tokens(s):
 def _vocabulary():
     """Words the public page is made of: enum / const values and keys. A private name equal to
     one of them reveals nothing and would otherwise block every export (e.g. p_other's "other")."""
-    words = {"other", "masked", "group", "private", "public", "glassbox"}
+    words = {"other", "masked", "group", "private", "public", "athrBOX"}
     for path, typ in FIELDS.items():
         words.update(k for k in re.split(r"[.\[\]]+", path) if k)
         kind, _, arg = typ.rstrip("?").partition(":")
@@ -593,8 +593,8 @@ def public_url_rx(repos, owners):
 
 def export(page, cfg, terms):
     """Private page/1 dict -> (public page/1 dict, gate context). Raises ExportError."""
-    if page.get("schema") != "glassbox.page/1":
-        raise ExportError("input is not glassbox.page/1")
+    if page.get("schema") != "athrBOX.page/1":
+        raise ExportError("input is not athrBOX.page/1")
     src = copy.deepcopy(page)
     today = src.get("today") or {}
     activity = src.get("activity") or []

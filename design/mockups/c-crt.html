@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>glassbox 终端驾驶舱</title>
+<title>AthuriumBox 终端驾驶舱</title>
 <style>
   :root{
     --bg:#110a02;        /* 磷光管底色 */
@@ -61,7 +61,7 @@
 </style>
 </head>
 <body>
-<h1 class="sr">glassbox · AI 开发驾驶舱（只读快照）</h1>
+<h1 class="sr">AthuriumBox · AI 开发驾驶舱（只读快照）</h1>
 <div class="wrap">
   <div id="grid" class="grid" aria-hidden="true">
     <div id="hdr"></div>
@@ -156,8 +156,10 @@ function bigNum(str){
 const LOGO={G:[' ███ ','█    ','█  ██','█   █',' ███ '],L:['█    ','█    ','█    ','█    ','█████'],
  A:[' ███ ','█   █','█████','█   █','█   █'],S:[' ████','█    ',' ███ ','    █','████ '],
  B:['████ ','█   █','████ ','█   █','████ '],O:[' ███ ','█   █','█   █','█   █',' ███ '],
- X:['█   █',' █ █ ','  █  ',' █ █ ','█   █']};
-const logoRows=[0,1,2,3,4].map(r=>[...'GLASSBOX'].map(ch=>LOGO[ch][r]).join(' '));
+ X:['█   █',' █ █ ','  █  ',' █ █ ','█   █'],
+ T:['█████','  █  ','  █  ','  █  ','  █  '],H:['█   █','█   █','█████','█   █','█   █'],
+ R:['████ ','█   █','████ ','█  █ ','█   █']};
+const logoRows=[0,1,2,3,4].map(r=>[...'ATHRBOX'].map(ch=>LOGO[ch][r]).join(' '));
 
 /* ========== 各面板内容 ========== */
 function hdr(cols){
@@ -165,12 +167,12 @@ function hdr(cols){
   const snap=c('i',' 只读快照 · 更新于 '+stamp+' ');
   let body;
   if(iw>=90){
-    const meta=[c('b','glassbox')+c('d','  v1.0'),'AI 开发驾驶舱 · 本地用量与贡献总览','',snap,c('d','owner ')+GB.owner+c('d','  数据为虚构样稿')];
+    const meta=[c('b','AthuriumBox')+c('d','  v1.0'),'AI 开发驾驶舱 · 本地用量与贡献总览','',snap,c('d','owner ')+GB.owner+c('d','  数据为虚构样稿')];
     body=logoRows.map((l,i)=>c('b',l)+'    '+meta[i]);
   }else{
-    body=[c('b','glassbox')+c('d','  AI 开发驾驶舱'),snap,c('d','owner ')+GB.owner];
+    body=[c('b','AthuriumBox')+c('d','  AI 开发驾驶舱'),snap,c('d','owner ')+GB.owner];
   }
-  return box('SYS:BOOT','glassbox 终端',body,cols,0,true);
+  return box('SYS:BOOT','AthuriumBox 终端',body,cols,0,true);
 }
 function bootLines(cols){
   const W=Math.min(cols,72);
@@ -310,7 +312,7 @@ function build(cols){
   scr.push(...box('SYS:GITHUB','贡献热力图',P.heat,cols,0));
   if(!wide)scr.push(...box('SYS:LOG','最近活动',P.log,cols,0));
   scr.push('');
-  scr.push(c('d','glassbox@'+GB.owner)+' $ '+c('b','status --readonly')+' '+c('K','█'));
+  scr.push(c('d','AthuriumBox@'+GB.owner)+' $ '+c('b','status --readonly')+' '+c('K','█'));
   return {hdr:hdr(cols),boot:bootLines(cols),scr};
 }
 
@@ -352,7 +354,7 @@ function tickSecond(){
   const d=new Date(nowMs()+9*36e5), z=n=>String(n).padStart(2,'0');
   $('clock').textContent=`JST ${z(d.getUTCHours())}:${z(d.getUTCMinutes())}:${z(d.getUTCSeconds())}`;
 }
-$('stOwner').textContent='glassbox@'+GB.owner;
+$('stOwner').textContent='AthuriumBox@'+GB.owner;
 
 let lastT=0, lastSec=-1, lastBlink=true, frame=0;
 function tick(t){

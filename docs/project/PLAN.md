@@ -1,4 +1,4 @@
-# glassbox — Plan
+# AthuriumBox — Plan
 
 > TL;DR：一个"AI 开发驾驶舱"，思路参考 [iamcheyan/svc-dashboard](https://github.com/iamcheyan/svc-dashboard)（清单见 `docs/reference/svc-dashboard-inventory.md`），按自己的环境重写，不 fork。
 > 采集 Claude Code / Codex 用量和额度、代码活动、机器与服务状态。同一份数据出两个视图：**私有在线版**只在 tailnet 内访问，**公开快照**脱敏后发布到 GitHub Pages。
@@ -25,7 +25,7 @@
 ```
 各台电脑                              部署机（Docker）
 ┌──────────────┐  HTTPS via tailnet  ┌─────────────────────────────────────┐
-│ probe（Python）│ ───────────────────► │ glassbox：/ingest → sqlite            │
+│ probe（Python）│ ───────────────────► │ AthuriumBox：/ingest → sqlite         │
 │ 只出聚合数字    │   每机一个 token     │   汇总器：GitHub / Gitea / Beszel /     │
 └──────────────┘                      │          Kuma / Docker / tailscale     │
                                       │   私有在线版 ◄── tailscale serve（仅 tailnet）│
@@ -37,7 +37,7 @@
 ```
 
 - **探针**：Python 3.12 标准库，在各台电脑上定时运行。只上报聚合数字，不含对话正文、命令行和绝对路径。
-- **部署机**：docker compose 里起三个容器。`glassbox` 本体；`tailscale` sidecar，glassbox 共用它的网络，只有出站连接，宿主机不开端口；`docker-socket-proxy` 只放行列出容器。
+- **部署机**：docker compose 里起三个容器。`athrBOX` 本体；`tailscale` sidecar，athrBOX 共用它的网络，只有出站连接，宿主机不开端口；`docker-socket-proxy` 只放行列出容器。
 - **私有在线版**：只在 tailnet 内访问，自己的设备只要登录 Tailscale，在外面也能看；不在公网暴露。
 - **公开快照**：参考站的做法——数据内嵌进 HTML，内容没变就不推，gh-pages 每次强推一个单提交（历史里不留旧数据）。
 - **前端**：无框架静态页，私有版和公开版共用同一个页面，只换数据。视觉定稿 `design/mockups/c-v6.html`（底色 slate），设计约束见 `design/ASCII_STYLE_NOTES.md`。
@@ -132,7 +132,7 @@
 |---|---|---|---|
 | A | S10a：`hub/page.py` 从 sqlite 生成 page/1，hub 提供私有视图；同时为 4 个详情页扩充数据格式（标注 provisional） | 无 | 本机真实数据渲染概览，数字与 `probe daily` 一致 |
 | B | S11 + S12：导出器（白名单重建、模糊占位、关键词屏蔽、服务合并后再打码）+ 发布闸门 + 红队样本；先用 `schema/examples/` 的虚构数据开发 | 只依赖已冻结的契约 | `hub/export.py`、`scripts/verify_public.py`、测试 |
-| C | S13/S14 的准备：docker compose（glassbox + tailscale sidecar + docker-socket-proxy）、给各台电脑上 agent 用的安装手册（Tailscale、Beszel agent、探针 + 定时） | 无（只写文件，不碰部署机） | `deploy/`、`docs/runbooks/` |
+| C | S13/S14 的准备：docker compose（athrBOX + tailscale sidecar + docker-socket-proxy）、给各台电脑上 agent 用的安装手册（Tailscale、Beszel agent、探针 + 定时） | 无（只写文件，不碰部署机） | `deploy/`、`docs/runbooks/` |
 | D | S10b + S10c：5 个页面和 i18n | A 的 page/1 输出 | `web/`，逐页截图给用户确认 |
 
 **硬性约束**：部署机、公司 Gitea 等任何外部改动先问用户；公开仓库仍是 private，改公开前要过闸门、补看剩余截图；writer 和 reviewer 不能是同一个 agent。

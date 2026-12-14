@@ -1,12 +1,12 @@
 # Third-party notices
 
-glassbox is MIT licensed (see [LICENSE](LICENSE)). It includes or adapts the following third-party work.
+AthuriumBox is MIT licensed (see [LICENSE](LICENSE)). It includes or adapts the following third-party work.
 
 ## ascii.rest
 
 - Source: [github.com/bas3line/ascii](https://github.com/bas3line/ascii), MIT License, Copyright (c) 2026 bas3line.
 - What was adapted: the algorithms of eleven pieces (jellyfish, aquarium, whale, starlings, fireflies, snowfall, sea-swell,
-  pond-ripples, black-hole, moon-phases, lantern-lake) were rewritten for glassbox's dot-matrix renderer as background templates 10-20.
+  pond-ripples, black-hole, moon-phases, lantern-lake) were rewritten for AthuriumBox's dot-matrix renderer as background templates 10-20.
   No source file was copied; each template names its source piece in a header comment, and the page caption credits ascii.rest
   on the days those templates are shown.
 - Files: `web/art.js` (shipped in the page and in every public snapshot; the full license text is in its header) and

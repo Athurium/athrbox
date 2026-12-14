@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>glassbox · v2 格点</title>
+<title>AthuriumBox · v2 格点</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500&family=Inter+Tight:wght@200;300;400;500&display=swap" rel="stylesheet">
@@ -124,7 +124,7 @@
 <body>
 
 <nav class="nav">
-  <div class="brand"><i></i>glassbox <span>/ 概览</span></div>
+  <div class="brand"><i></i>AthuriumBox <span>/ 概览</span></div>
   <div class="navr">
     <div class="live cap"><b></b><span id="snap">只读快照</span></div>
     <div class="toggle" id="toggle"></div>
@@ -165,7 +165,7 @@
     <ul class="log" id="log"></ul>
   </section>
 </main>
-<footer class="cap"><span>glassbox · 只读快照 · 数据为虚构样稿</span><span id="foot"></span></footer>
+<footer class="cap"><span>AthuriumBox · 只读快照 · 数据为虚构样稿</span><span id="foot"></span></footer>
 
 <script src="sample-data.js"></script>
 <script>
@@ -195,7 +195,7 @@ $('foot').textContent = `cell=${SHAPE} · map=${MAP}`;
 /* ---------- 首屏文字 ---------- */
 const claude = T.byAgent[0], codex = T.byAgent[1];
 const codexShare = codex.requests / T.requests;
-$('kicker').innerHTML = `GLASSBOX <span>/</span> ${GB.generatedAt.slice(0, 10)} <span>/</span> CLAUDE CODE + CODEX`;
+$('kicker').innerHTML = `ATHRBOX <span>/</span> ${GB.generatedAt.slice(0, 10)} <span>/</span> CLAUDE CODE + CODEX`;
 $('title').innerHTML = `今天 <em>${nf(T.requests)}</em> 次请求`;
 $('sub').innerHTML = `<span><b>${(totalTok / 1e6).toFixed(1)}M</b> tokens</span><span>缓存命中 <b>${(T.cacheHitRate * 100).toFixed(1)}%</b></span><span><b>$${T.costUsdApiEquivalent.toFixed(2)}</b><span class="tag">API 等价估算</span></span>`;
 $('legend').innerHTML = `FIG.0 两条光带的起伏 = 各自近 30 天的每日费用 · 最右端 = 今天<br><i class="sw" style="background:${FG}"></i>Claude Code <i class="sw" style="background:${ACC};margin-left:14px"></i>Codex（宽度按请求占比 ${(codexShare * 100).toFixed(0)}%）`;

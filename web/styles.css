@@ -1,4 +1,4 @@
-/* glassbox front end (c-v9 design, slate). No external resources: hub.page.bundle inlines this file. */
+/* AthuriumBox front end (c-v9 design, slate). No external resources: hub.page.bundle inlines this file. */
 :root{
   --bg:#14171c; --panel:rgba(53,60,72,.75); --blur:3px;
   /* S17 design tokens (S17 activity design, version B). Named roles first, rules switch to them page by page. */

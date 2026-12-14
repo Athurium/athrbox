@@ -1,5 +1,5 @@
 #!/bin/sh
-# glassbox Antigravity statusline tap
+# AthuriumBox Antigravity statusline tap
 #
 # Wraps an existing Antigravity CLI (agy) statusLine command. Records `plan_tier`
 # and the `quota` buckets from the statusline stdin JSON (the CLI's only local
@@ -7,9 +7,9 @@
 # The account key is a sha256 of the login e-mail; the e-mail itself is never written.
 #
 # Usage (in ~/.gemini/antigravity-cli/settings.json statusLine.command):
-#   GLASSBOX_DATA=<dir> sh <path>/agy-statusline-tap.sh <real command> [args...]
+#   ATHRBOX_DATA=<dir> sh <path>/agy-statusline-tap.sh <real command> [args...]
 #
-# Output: $GLASSBOX_DATA/antigravity_quota.jsonl, one line per sample:
+# Output: $ATHRBOX_DATA/antigravity_quota.jsonl, one line per sample:
 #   {"ts":<unix>,"sample":{"s":<conversation_id>,"a":<sha256 of e-mail>,"p":<plan_tier>,
 #    "q":{<bucket>:{"remaining_fraction":…,"reset_time":"…"}}}}
 # reset_in_seconds is left out (it changes every call); a sample is written only
@@ -17,7 +17,7 @@
 # fraction 1) moves its reset_time with every call, so that reset_time is not
 # compared. Without a sha256 tool nothing is recorded (no account key).
 # Recording runs in the background and never blocks or breaks the statusline
-# (GLASSBOX_TAP_SYNC=1 runs it in the foreground, for tests). The real command
+# (ATHRBOX_TAP_SYNC=1 runs it in the foreground, for tests). The real command
 # gets the same stdin, less a trailing newline.
 
 input=$(cat)
@@ -44,8 +44,8 @@ record() {
     [ -n "$rl" ] || return 0
     key=$(printf '%s' "$rl" | jq -c '.q |= with_entries(if .value.remaining_fraction == 1 then .value.reset_time = null else . end)' 2>/dev/null)
     [ -n "$key" ] || return 0
-    mkdir -p "$GLASSBOX_DATA" 2>/dev/null || return 0
-    last="$GLASSBOX_DATA/.antigravity_quota.last"
+    mkdir -p "$ATHRBOX_DATA" 2>/dev/null || return 0
+    last="$ATHRBOX_DATA/.antigravity_quota.last"
     now=$(date +%s)
     if [ -f "$last" ]; then
       read -r last_ts last_key < "$last"
@@ -53,12 +53,12 @@ record() {
         return 0
       fi
     fi
-    printf '{"ts":%s,"sample":%s}\n' "$now" "$rl" >> "$GLASSBOX_DATA/antigravity_quota.jsonl"
+    printf '{"ts":%s,"sample":%s}\n' "$now" "$rl" >> "$ATHRBOX_DATA/antigravity_quota.jsonl"
     printf '%s %s\n' "$now" "$key" > "$last"
 }
 
-if [ -n "$GLASSBOX_DATA" ] && command -v jq >/dev/null 2>&1; then
-  if [ -n "$GLASSBOX_TAP_SYNC" ]; then
+if [ -n "$ATHRBOX_DATA" ] && command -v jq >/dev/null 2>&1; then
+  if [ -n "$ATHRBOX_TAP_SYNC" ]; then
     record >/dev/null 2>&1
   else
     ( record ) >/dev/null 2>&1 &

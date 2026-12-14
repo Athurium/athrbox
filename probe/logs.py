@@ -308,7 +308,7 @@ def _read_copy(path, born, seen):
     even read-only, makes SQLite create -wal / -shm files beside it. _CHANGED when the files changed or
     could not be copied (a checkpoint between the two copies would mix states): try again. Raises
     sqlite3.Error when the copy is not a conversation database."""
-    with tempfile.TemporaryDirectory(prefix="glassbox-agy-", ignore_cleanup_errors=True) as tmp:
+    with tempfile.TemporaryDirectory(prefix="athrBOX-agy-", ignore_cleanup_errors=True) as tmp:
         dst = Path(tmp) / "c.db"
         try:
             shutil.copyfile(path, dst)

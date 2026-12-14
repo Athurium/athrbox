@@ -1,9 +1,9 @@
-# glassbox 数据契约 v1
+# AthuriumBox 数据契约 v1
 
 两份契约：
 
-1. **探针上报**（`glassbox.probe/1`）：各台电脑 → 部署机 `/ingest`。
-2. **页面数据**（`glassbox.page/1`）：部署机 → 网页。私有在线版和公开快照**结构相同**；公开版由导出器按白名单**重新构建**，私有值替换成模糊占位。
+1. **探针上报**（`athrBOX.probe/1`）：各台电脑 → 部署机 `/ingest`。
+2. **页面数据**（`athrBOX.page/1`）：部署机 → 网页。私有在线版和公开快照**结构相同**；公开版由导出器按白名单**重新构建**，私有值替换成模糊占位。
 
 示例见 `schema/examples/`，全部是虚构数据，由 `generate.py` 生成并自检。
 
@@ -36,13 +36,13 @@
 - 不带长度信息，避免通过长度猜出原文。
 - 私有版里不会出现 `masked`。
 
-## 1. 探针上报 `glassbox.probe/1`
+## 1. 探针上报 `athrBOX.probe/1`
 
 `POST /ingest`，请求头带 `Authorization: Bearer <机器 token>`，请求体为 JSON。
 
 ```jsonc
 {
-  "schema": "glassbox.probe/1",
+  "schema": "athrBOX.probe/1",
   "machine": "A",                    // 必须与 token 绑定的机器一致，否则返回 400
   "probeVersion": "0.1.0", "pricingVersion": "2026-11-17",
   "sentAt": "…Z", "tz": "Asia/Tokyo", // tz 只作展示
@@ -116,13 +116,13 @@
 
 （S17 R09 确认：探针只报文件数 `nFiles`，不报文件名。页面上的文件路径只由 hub 从 GitHub 取，见 §2.1。）
 
-## 2. 页面数据 `glassbox.page/1`
+## 2. 页面数据 `athrBOX.page/1`
 
 网页读取 `window.GB`。公开快照把它内嵌进 HTML，私有在线版由服务端注入。
 
 ```jsonc
 {
-  "schema": "glassbox.page/1", "view": "private" | "public",
+  "schema": "athrBOX.page/1", "view": "private" | "public",
   "generatedAt": "…", "tz": "Asia/Tokyo", "pricingVersion": "2026-11-17",
 
   "today": {

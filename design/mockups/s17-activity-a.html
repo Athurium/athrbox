@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>glassbox · activity A</title>
+<title>AthuriumBox · activity A</title>
 <style>
 /* ==========================================================================
    S17 activity: design tokens (the deliverable for web/styles.css)
@@ -167,7 +167,7 @@ a{color:inherit}button{font:inherit;color:inherit}
 </head>
 <body>
 <div class="in">
-  <header class="top"><a class="brand" href="#">glassbox</a><nav class="nav" id="nav" aria-label="main"></nav><span class="stamp">2026-11-19 15:40</span></header>
+  <header class="top"><a class="brand" href="#">AthuriumBox</a><nav class="nav" id="nav" aria-label="main"></nav><span class="stamp">2026-11-19 15:40</span></header>
   <main>
     <div class="ph"><h1>Code · activity</h1><span class="r" id="sub"></span></div>
     <div class="bar"><div class="seg" id="seg" role="group" aria-label="filter"></div></div>
@@ -186,18 +186,18 @@ const TAGS=['#e07a8a','#7fa8e8','#79b98a','#d9a441','#a48ee0','#5fb7b0'];
 const hue=s=>{let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))>>>0;return TAGS[h%TAGS.length]};
 const P='private';
 const C=[
- {t:'2026-11-19T15:12',source:'github',repo:'glassbox',public:true,pushed:true,machine:'mb',branch:'main',hash:'3f9a2c1e07',title:'export: scrub machine paths before the privacy gate',files:[['M','hub/export.py'],['M','tests/test_export.py'],['A','schema/scrub_rules.json'],['M','docs/project/BACKLOG.md'],['R','web/components/activity/timeline/CommitCardFileListItem.module.css'],['D','scripts/old_scrub.sh']]},
+ {t:'2026-11-19T15:12',source:'github',repo:'athrBOX',public:true,pushed:true,machine:'mb',branch:'main',hash:'3f9a2c1e07',title:'export: scrub machine paths before the privacy gate',files:[['M','hub/export.py'],['M','tests/test_export.py'],['A','schema/scrub_rules.json'],['M','docs/project/BACKLOG.md'],['R','web/components/activity/timeline/CommitCardFileListItem.module.css'],['D','scripts/old_scrub.sh']]},
  {t:'2026-11-19T14:41',source:'gitea',repo:P,public:false,pushed:true,machine:'vm',branch:'main',hash:'a81d44b9c2',title:'fix ****** token refresh on expiry',n:3},
- {t:'2026-11-19T13:58',source:'local',repo:'glassbox',public:true,pushed:false,machine:'mb',branch:'feat/b4-activity',hash:'c07be5d311',title:'activity: day-grouped timeline cards with file status badges',n:4},
+ {t:'2026-11-19T13:58',source:'local',repo:'athrBOX',public:true,pushed:false,machine:'mb',branch:'feat/b4-activity',hash:'c07be5d311',title:'activity: day-grouped timeline cards with file status badges',n:4},
  {t:'2026-11-19T11:20',source:'github',repo:P,public:false,pushed:true,machine:'mm',branch:'main',hash:'e5120aa8f4',title:'migrate queue worker to the new scheduler',n:12},
  {t:'2026-11-19T10:05',source:'gitea',repo:'homelab-notes',public:true,pushed:true,machine:'vm',branch:'main',hash:'7bd90e6a13',title:'runbook: restore the VM from a snapshot',files:[['M','README.md'],['A','runbooks/vm-restore.md']]},
  {t:'2026-11-19T09:12',source:'local',repo:P,public:false,pushed:false,machine:'mm',branch:'wip/parser',hash:'1c6f03d7aa',title:'wip: parser edge cases',n:1},
- {t:'2026-11-18T22:30',source:'github',repo:'glassbox',public:true,pushed:true,machine:'mb',branch:'main',hash:'9a4e1b72d5',title:'usage: per-machine breakdown (private view)',files:[['M','web/pages.js'],['M','web/styles.css'],['A','web/usage-machines.js'],['M','tests/test_usage.py'],['M','docs/project/progress.json'],['M','web/i18n.js'],['D','web/usage-old.js']]},
+ {t:'2026-11-18T22:30',source:'github',repo:'athrBOX',public:true,pushed:true,machine:'mb',branch:'main',hash:'9a4e1b72d5',title:'usage: per-machine breakdown (private view)',files:[['M','web/pages.js'],['M','web/styles.css'],['A','web/usage-machines.js'],['M','tests/test_usage.py'],['M','docs/project/progress.json'],['M','web/i18n.js'],['D','web/usage-old.js']]},
  {t:'2026-11-18T19:02',source:'github',repo:P,public:false,pushed:true,machine:'mm',branch:'main',hash:'0d73c9e1b8',title:'add retry to the sync job',n:2},
  {t:'2026-11-18T16:48',source:'gitea',repo:'homelab-notes',public:true,pushed:true,machine:'vm',branch:'main',hash:'b2e8f5a09c',title:'network: document the tailnet ACL layout',files:[['A','network/tailnet-acl.md'],['M','README.md'],['M','network/dns.md']]},
- {t:'2026-11-18T13:15',source:'local',repo:'glassbox',public:true,pushed:false,machine:'mb',branch:'feat/b4-activity',hash:'64a0d2f7e3',title:'design: activity mockup tokens',n:2},
+ {t:'2026-11-18T13:15',source:'local',repo:'athrBOX',public:true,pushed:false,machine:'mb',branch:'feat/b4-activity',hash:'64a0d2f7e3',title:'design: activity mockup tokens',n:2},
  {t:'2026-11-18T09:40',source:'github',repo:P,public:false,pushed:true,machine:'mm',branch:'main',hash:'f1b37c8d60',title:'chore: bump dependencies',n:5},
- {t:'2026-11-17T21:10',source:'github',repo:'glassbox',public:true,pushed:true,machine:'mb',branch:'main',hash:'5e0c8a39b1',title:'probe: decode git output as UTF-8',files:[['M','scripts/probe_git.py'],['M','tests/test_probe.py']]},
+ {t:'2026-11-17T21:10',source:'github',repo:'athrBOX',public:true,pushed:true,machine:'mb',branch:'main',hash:'5e0c8a39b1',title:'probe: decode git output as UTF-8',files:[['M','scripts/probe_git.py'],['M','tests/test_probe.py']]},
  {t:'2026-11-17T15:55',source:'gitea',repo:P,public:false,pushed:true,machine:'vm',branch:'main',hash:'d94a7e20c5',title:'drop the legacy ****** endpoint',n:8},
  {t:'2026-11-17T08:30',source:'local',repo:P,public:false,pushed:false,machine:'mb',branch:'wip/cache',hash:'28f6b1d4e9',title:'wip: cache layer',n:3},
 ];

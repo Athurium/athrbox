@@ -254,7 +254,7 @@ class PostAlertTest(unittest.TestCase):
         req = op.call_args.args[0]
         self.assertEqual((req.full_url, req.get_method(), req.data), ("https://alerts.example/t", "POST", b"body"))
         self.assertEqual((req.get_header("Priority"), req.get_header("Title"), req.get_header("Tags")),
-                         ("high", "Title", "glassbox"))
+                         ("high", "Title", "athrBOX"))
         self.assertTrue(req.get_header("Content-type").startswith("text/plain"))
 
 

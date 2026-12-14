@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Sync the public-snapshot config from the dev clone's .local/ to the deploy VM.
-# Usage: GLASSBOX_VM_EXEC='<command prefix that runs a command on the VM>' scripts/sync_publish.sh [--show-diff] [--apply]
+# Usage: ATHRBOX_VM_EXEC='<command prefix that runs a command on the VM>' scripts/sync_publish.sh [--show-diff] [--apply]
 # Default is a dry run that prints "same" / "differs (N lines)" per file and never prints contents.
 set -euo pipefail
 
-usage() { echo "usage: GLASSBOX_VM_EXEC='<command prefix>' $0 [--show-diff] [--apply]" >&2; exit 2; }
-[ -n "${GLASSBOX_VM_EXEC:-}" ] || usage
+usage() { echo "usage: ATHRBOX_VM_EXEC='<command prefix>' $0 [--show-diff] [--apply]" >&2; exit 2; }
+[ -n "${ATHRBOX_VM_EXEC:-}" ] || usage
 
 show=0; apply=0
 for a in "$@"; do
@@ -19,14 +19,14 @@ done
 root="$(cd "$(dirname "$0")/.." && pwd)"
 py="${PYTHON:-python3.12}"
 command -v "$py" >/dev/null 2>&1 || py="$HOME/.local/bin/python3.12"
-pairs=(".local/public.local.toml:/opt/glassbox/publish/public.toml"
-       ".local/redact_terms.local.json:/opt/glassbox/publish/terms.json")
+pairs=(".local/public.local.toml:/opt/athrBOX/publish/public.toml"
+       ".local/redact_terms.local.json:/opt/athrBOX/publish/terms.json")
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
 # word-splitting of the prefix is intended (it is a command prefix)
 vm() { # shellcheck disable=SC2086
-  $GLASSBOX_VM_EXEC "$@"; }
+  $ATHRBOX_VM_EXEC "$@"; }
 
 if [ "$apply" = 1 ]; then
   "$py" -c 'import sys, tomllib; tomllib.load(open(sys.argv[1], "rb"))' "$root/.local/public.local.toml"
@@ -35,7 +35,7 @@ fi
 
 # Phase 1: fetch and compare every file before anything is written. A remote file that cannot be
 # read counts as missing (dry run reports it; --apply creates it).
-vm true || { echo "cannot reach the VM through GLASSBOX_VM_EXEC" >&2; exit 1; }
+vm true || { echo "cannot reach the VM through ATHRBOX_VM_EXEC" >&2; exit 1; }
 n=0; todo=()
 for pair in "${pairs[@]}"; do
   loc="$root/${pair%%:*}"; rem="${pair#*:}"; n=$((n + 1)); got="$tmp/remote.$n"
@@ -55,7 +55,7 @@ done
 # Phase 1b: the publisher running on the VM refuses keys its code does not know, so ask it whether it
 # accepts each file about to be written. Only its one-line answer is used (never its other output: it
 # could echo config contents). A publisher too old to answer counts as a refusal: deploy first.
-pub="${GLASSBOX_PUBLISHER:-glassbox-publisher}"
+pub="${ATHRBOX_PUBLISHER:-athrBOX-publisher}"
 for pair in ${todo[@]+"${todo[@]}"}; do
   loc="${pair%%:*}"; name="$(basename "${pair#*:}")"
   res="$(vm docker exec -i "$pub" python -m hub.publish --check-config "$name" < "$loc" 2>/dev/null | head -n 1)" || true

@@ -53,14 +53,14 @@ class SyncPublishTest(unittest.TestCase):
         shutil.copy(ROOT / "scripts/sync_publish.sh", self.tmp / "repo/scripts")
         (self.tmp / "repo/.local/public.local.toml").write_text(NEW)
         (self.tmp / "repo/.local/redact_terms.local.json").write_text(TERMS)
-        pub = self.tmp / "vm/opt/glassbox/publish"
+        pub = self.tmp / "vm/opt/athrBOX/publish"
         pub.mkdir(parents=True)
         (pub / "public.toml").write_text(OLD)
         (pub / "terms.json").write_text(TERMS)
         stub = self.tmp / "stub.sh"
         stub.write_text(STUB)
         stub.chmod(0o755)
-        self.env = {**os.environ, "GLASSBOX_VM_EXEC": str(stub), "FAKE_ROOT": str(self.tmp / "vm"),
+        self.env = {**os.environ, "ATHRBOX_VM_EXEC": str(stub), "FAKE_ROOT": str(self.tmp / "vm"),
                     "REPO_CODE": str(ROOT), "FAKE_PY": sys.executable}
 
     def run_sync(self, *args, env=None):
@@ -68,7 +68,7 @@ class SyncPublishTest(unittest.TestCase):
                               env=env or self.env, capture_output=True, text=True)
 
     def test_unset_target_prints_usage(self):
-        env = {k: v for k, v in self.env.items() if k != "GLASSBOX_VM_EXEC"}
+        env = {k: v for k, v in self.env.items() if k != "ATHRBOX_VM_EXEC"}
         r = self.run_sync(env=env)
         self.assertEqual(r.returncode, 2)
         self.assertIn("usage", r.stderr)
@@ -80,7 +80,7 @@ class SyncPublishTest(unittest.TestCase):
         self.assertIn("terms.json: same", r.stdout)
         self.assertNotIn("old", r.stdout)
         self.assertNotIn("new", r.stdout)
-        self.assertEqual((self.tmp / "vm/opt/glassbox/publish/public.toml").read_text(), OLD)
+        self.assertEqual((self.tmp / "vm/opt/athrBOX/publish/public.toml").read_text(), OLD)
 
     def test_show_diff_prints_diff(self):
         self.assertIn('+keywords = ["new"]', self.run_sync("--show-diff").stdout)
@@ -88,17 +88,17 @@ class SyncPublishTest(unittest.TestCase):
     def test_apply_copies_only_the_differing_file_and_leaves_no_temp(self):
         r = self.run_sync("--apply")
         self.assertEqual(r.returncode, 0, r.stderr)
-        pub = self.tmp / "vm/opt/glassbox/publish"
+        pub = self.tmp / "vm/opt/athrBOX/publish"
         self.assertEqual((pub / "public.toml").read_text(), NEW)
         self.assertEqual(sorted(p.name for p in pub.iterdir()), ["public.toml", "terms.json"])
 
     def test_temp_file_is_private_before_contents_are_written(self):
         self.assertEqual(self.run_sync("--apply").returncode, 0)
         self.assertEqual((self.tmp / "vm/tee-modes.log").read_text().split(), ["0o640"])
-        self.assertEqual(oct((self.tmp / "vm/opt/glassbox/publish/public.toml").stat().st_mode & 0o777), "0o640")
+        self.assertEqual(oct((self.tmp / "vm/opt/athrBOX/publish/public.toml").stat().st_mode & 0o777), "0o640")
 
     def test_missing_remote_file_is_reported_then_created(self):
-        pub = self.tmp / "vm/opt/glassbox/publish"
+        pub = self.tmp / "vm/opt/athrBOX/publish"
         (pub / "terms.json").unlink()
         r = self.run_sync()
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -107,15 +107,15 @@ class SyncPublishTest(unittest.TestCase):
         self.assertEqual((pub / "terms.json").read_text(), TERMS)
 
     def test_failed_install_removes_temp_and_names_what_was_updated(self):
-        pub = self.tmp / "vm/opt/glassbox/publish"
+        pub = self.tmp / "vm/opt/athrBOX/publish"
         (pub / "terms.json").write_text('{"terms": ["old"]}\n')
-        r = self.run_sync("--apply", env={**self.env, "FAIL_INSTALL_TO": "/opt/glassbox/publish/terms.json"})
+        r = self.run_sync("--apply", env={**self.env, "FAIL_INSTALL_TO": "/opt/athrBOX/publish/terms.json"})
         self.assertNotEqual(r.returncode, 0)
-        self.assertIn("already updated: /opt/glassbox/publish/public.toml", r.stderr)
+        self.assertIn("already updated: /opt/athrBOX/publish/public.toml", r.stderr)
         self.assertEqual(sorted(p.name for p in pub.iterdir()), ["public.toml", "terms.json"])
 
     def test_unreachable_vm_is_an_error_not_missing_files(self):
-        r = self.run_sync(env={**self.env, "GLASSBOX_VM_EXEC": "false"})
+        r = self.run_sync(env={**self.env, "ATHRBOX_VM_EXEC": "false"})
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("cannot reach the VM", r.stderr)
         self.assertNotIn("missing", r.stdout)
@@ -123,17 +123,17 @@ class SyncPublishTest(unittest.TestCase):
     def test_apply_refuses_invalid_local_config(self):
         (self.tmp / "repo/.local/redact_terms.local.json").write_text("{not json")
         self.assertNotEqual(self.run_sync("--apply").returncode, 0)
-        self.assertEqual((self.tmp / "vm/opt/glassbox/publish/public.toml").read_text(), OLD)
+        self.assertEqual((self.tmp / "vm/opt/athrBOX/publish/public.toml").read_text(), OLD)
 
     # C11: the publisher running on the VM must accept the new config before anything is written
     def unchanged(self):
-        self.assertEqual((self.tmp / "vm/opt/glassbox/publish/public.toml").read_text(), OLD)
+        self.assertEqual((self.tmp / "vm/opt/athrBOX/publish/public.toml").read_text(), OLD)
 
     def test_apply_asks_the_running_publisher_about_each_file_it_writes(self):
         r = self.run_sync("--apply")
         self.assertEqual(r.returncode, 0, r.stderr)
         log = (self.tmp / "vm/docker.log").read_text().splitlines()
-        self.assertEqual(log, ["exec -i glassbox-publisher python -m hub.publish --check-config public.toml"])
+        self.assertEqual(log, ["exec -i athrBOX-publisher python -m hub.publish --check-config public.toml"])
 
     def test_apply_refuses_keys_the_running_publisher_does_not_know(self):
         (self.tmp / "repo/.local/public.local.toml").write_text(NEW + "secretKey = 1\nother = 2\n")

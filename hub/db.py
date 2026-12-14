@@ -1,4 +1,4 @@
-"""The hub's sqlite store. One file inside the deploy volume (default ~/.glassbox/hub.sqlite)."""
+"""The hub's sqlite store. One file inside the deploy volume (default ~/.athrBOX/hub.sqlite)."""
 import sqlite3
 import time
 from pathlib import Path

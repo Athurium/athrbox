@@ -1,6 +1,6 @@
 # Install Tailscale
 
-Goal: this machine joins the tailnet, so the probe can reach the hub at `https://glassbox.<TAILNET_NAME>.ts.net` without any LAN or public exposure.
+Goal: this machine joins the tailnet, so the probe can reach the hub at `https://athrBOX.<TAILNET_NAME>.ts.net` without any LAN or public exposure.
 
 Everything here is an external change. **ASK THE USER FIRST** before step 1, and again before step 2 (it needs their account login).
 
@@ -27,12 +27,12 @@ tailscale up
 ```sh
 tailscale status
 ```
-Expect: this machine listed as connected, and the machine running the hub (`glassbox`) appearing in the peer list. A line starting with "Logged out" or "Stopped" means step 2 did not complete.
+Expect: this machine listed as connected, and the machine running the hub (`athrBOX`) appearing in the peer list. A line starting with "Logged out" or "Stopped" means step 2 did not complete.
 
 ## 3. Check the hub is reachable
 
 ```sh
-curl -fsS https://glassbox.<TAILNET_NAME>.ts.net/healthz
+curl -fsS https://athrBOX.<TAILNET_NAME>.ts.net/healthz
 ```
 Expect `{"ok": true}`. Failure causes in order: hub not deployed yet (see `deploy-hub.md`), the tailnet ACL does not allow this machine to reach the hub, MagicDNS or HTTPS certificates not enabled for the tailnet (user toggles these in the admin console, **ASK THE USER FIRST**).
 

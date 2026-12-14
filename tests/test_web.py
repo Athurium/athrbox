@@ -63,7 +63,7 @@ class WebTest(unittest.TestCase):
         from hub import page
         text = (ROOT / "web" / "icons.js").read_text(encoding="utf-8")
         self.assertIn("Phosphor Icons \u2014 MIT License, Copyright (c) Phosphor Icons", text.splitlines()[0])
-        icons = json.loads(text.split("window.GLASSBOX_ICONS = ", 1)[1].rstrip().rstrip(";"))
+        icons = json.loads(text.split("window.ATHRBOX_ICONS = ", 1)[1].rstrip().rstrip(";"))
         self.assertEqual(set(icons["machine"]), set(page.MACHINE_ICONS))
         for group in icons.values():
             for name, ic in group.items():
@@ -122,13 +122,13 @@ class WebTest(unittest.TestCase):
     def test_detects_a_missing_translation(self):
         d = check_web.load_dict(self.web / "i18n.js")
         del d["ja"]["kpi.cost"]
-        (self.web / "i18n.js").write_text("window.GLASSBOX_I18N = " + json.dumps(d, ensure_ascii=False) + ";\n", encoding="utf-8")
+        (self.web / "i18n.js").write_text("window.ATHRBOX_I18N = " + json.dumps(d, ensure_ascii=False) + ";\n", encoding="utf-8")
         self.assertIn("i18n ja: missing key kpi.cost", self.problems())
 
     def test_detects_placeholder_mismatch(self):
         d = check_web.load_dict(self.web / "i18n.js")
         d["zh"]["stamp"] = "更新于"
-        (self.web / "i18n.js").write_text("window.GLASSBOX_I18N = " + json.dumps(d, ensure_ascii=False) + ";\n", encoding="utf-8")
+        (self.web / "i18n.js").write_text("window.ATHRBOX_I18N = " + json.dumps(d, ensure_ascii=False) + ";\n", encoding="utf-8")
         self.assertIn("placeholders of stamp", self.problems())
 
     def test_detects_unknown_key_and_hard_coded_text(self):

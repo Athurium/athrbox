@@ -1,7 +1,7 @@
 {
  "_note": "Fields allowed into the public snapshot and the type each value must have (CONTRACT §3 rules 1-3). [] stands for every list element. Types: number, bool, null, iso, date, hash, semver, enum:a|b, const:x, code, model, url:public-repo, title, text, path (repo-relative file path), author (a login listed in the config's authors). A trailing ? also allows null. Anything not listed is dropped by the exporter and rejected by the gate.",
  "paths": {
-  "schema": "const:glassbox.page/1",
+  "schema": "const:athrBOX.page/1",
   "view": "const:public",
   "generatedAt": "iso",
   "tz": "enum:Asia/Tokyo|UTC",

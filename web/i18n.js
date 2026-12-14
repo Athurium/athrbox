@@ -1,8 +1,8 @@
-/* glassbox interface text: zh / ja / en. The object below is strict JSON (scripts/check_web.py parses it). */
-window.GLASSBOX_I18N = {
+/* AthuriumBox interface text: zh / ja / en. The object below is strict JSON (scripts/check_web.py parses it). */
+window.ATHRBOX_I18N = {
  "zh": {
-  "brand": "glassbox",
-  "app.title": "glassbox 驾驶舱",
+  "brand": "AthuriumBox",
+  "app.title": "AthuriumBox 驾驶舱",
   "art.aria": "今日画作「{name}」：{enc}",
   "art.cap": "今日画作 #{n} · {id} {name}",
   "art.credit": "改编自 ascii.rest「{src}」",
@@ -427,8 +427,8 @@ window.GLASSBOX_I18N = {
   "lang.now": "当前：{l}"
  },
  "ja": {
-  "brand": "glassbox",
-  "app.title": "glassbox コックピット",
+  "brand": "AthuriumBox",
+  "app.title": "AthuriumBox コックピット",
   "art.aria": "今日の作品「{name}」：{enc}",
   "art.cap": "今日の作品 #{n} · {id} {name}",
   "art.credit": "ascii.rest「{src}」より翻案",
@@ -853,8 +853,8 @@ window.GLASSBOX_I18N = {
   "lang.now": "現在：{l}"
  },
  "en": {
-  "brand": "glassbox",
-  "app.title": "glassbox cockpit",
+  "brand": "AthuriumBox",
+  "app.title": "AthuriumBox cockpit",
   "art.aria": "Today's piece, {name}: {enc}",
   "art.cap": "Today's piece #{n} · {id} {name}",
   "art.credit": "adapted from ascii.rest “{src}”",

@@ -45,7 +45,7 @@ _OPENER = urllib.request.build_opener(_NoRedirect)
 
 
 def _get(url, headers=None, data=None, timeout=20):
-    h = {"User-Agent": "glassbox-hub", "Accept": "application/json", **(headers or {})}
+    h = {"User-Agent": "athrBOX-hub", "Accept": "application/json", **(headers or {})}
     if data is not None:
         data = json.dumps(data).encode("utf-8")
         h["Content-Type"] = "application/json"

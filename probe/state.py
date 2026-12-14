@@ -1,4 +1,4 @@
-"""The probe's local state: a sqlite file outside the repo (default ~/.glassbox/probe.sqlite)."""
+"""The probe's local state: a sqlite file outside the repo (default ~/.athrBOX/probe.sqlite)."""
 import sqlite3
 from pathlib import Path
 
