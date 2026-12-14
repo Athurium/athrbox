@@ -30,7 +30,7 @@ seen; only private words are checked, not the gate's other patterns (URLs, addre
         [--terms .local/redact_terms.local.json] [--config .local/public.local.toml]
 
 The private page is cached at .local/gate/page.private.json (git-ignored, mode 0600). --refresh fetches it from
---source, else $GLASSBOX_GATE_SOURCE, else hub_url in ~/.glassbox/probe.toml + /page.json. Without a cache only the
+--source, else $ATHRBOX_GATE_SOURCE, else hub_url in ~/.athrBOX/probe.toml + /page.json. Without a cache only the
 word list is checked (one notice line). --try-refresh: refresh with that deadline, and on any failure say so in
 one line and use the cache (the pre-commit hook). The cache's age is printed, with a warning above 7 days.
 Output: `web/<file>:<line> term #<ordinal>` per hit (the gate's ordinals); never a word or the matched text.
@@ -92,15 +92,15 @@ def head_reader(repo):
 def source_url(arg):
     if arg:
         return arg
-    if os.environ.get("GLASSBOX_GATE_SOURCE"):
-        return os.environ["GLASSBOX_GATE_SOURCE"]
-    probe = Path.home() / ".glassbox" / "probe.toml"
+    if os.environ.get("ATHRBOX_GATE_SOURCE"):
+        return os.environ["ATHRBOX_GATE_SOURCE"]
+    probe = Path.home() / ".athrBOX" / "probe.toml"
     try:
         hub = tomllib.loads(probe.read_text(encoding="utf-8")).get("hub_url")
     except (OSError, ValueError):
         hub = None
     if not isinstance(hub, str) or not hub:
-        raise SetupError("no source: pass --source, set GLASSBOX_GATE_SOURCE or hub_url in ~/.glassbox/probe.toml")
+        raise SetupError("no source: pass --source, set ATHRBOX_GATE_SOURCE or hub_url in ~/.athrBOX/probe.toml")
     return hub.rstrip("/") + "/page.json"
 
 
@@ -126,8 +126,8 @@ def refresh(url, cache, timeout=TIMEOUT):
         page = vp.strict_json(box["body"].decode("utf-8"))
     except (UnicodeDecodeError, ValueError):
         raise SetupError("the source did not return JSON") from None
-    if not isinstance(page, dict) or page.get("schema") != "glassbox.page/1":
-        raise SetupError("the source is not a glassbox.page/1 page")
+    if not isinstance(page, dict) or page.get("schema") != "athrBOX.page/1":
+        raise SetupError("the source is not a athrBOX.page/1 page")
     cache.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=cache.parent, prefix=".page.", suffix=".tmp")
     try:
@@ -236,8 +236,8 @@ def _main(argv):
     private = None
     if page_path.is_file():
         private = vp.load_json(page_path, "private page")
-        if not isinstance(private, dict) or private.get("schema") != "glassbox.page/1":
-            raise SetupError("cached private page is not a glassbox.page/1 page")
+        if not isinstance(private, dict) or private.get("schema") != "athrBOX.page/1":
+            raise SetupError("cached private page is not a athrBOX.page/1 page")
         days = int(max(0, time.time() - page_path.stat().st_mtime) // 86400)
         print(f"check_web_terms: private page cached {days} day(s) ago"
               + (f"; WARNING: older than {STALE_DAYS} days, run with --refresh" if days > STALE_DAYS else ""))

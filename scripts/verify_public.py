@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publish gate: refuse a public glassbox snapshot that breaks CONTRACT §3.
+"""Publish gate: refuse a public AthuriumBox snapshot that breaks CONTRACT §3.
 
 Checks every path given: the publish directory, its index.html, or the page JSON.
 
@@ -727,7 +727,7 @@ class Gate:
         bad = []
         if not isinstance(page, dict):
             return [f"{where}: page data is not an object"]
-        for k, v in (("schema", "glassbox.page/1"), ("view", "public")):
+        for k, v in (("schema", "athrBOX.page/1"), ("view", "public")):
             if page.get(k) != v:
                 bad.append(f"{where}: {k} must be {v!r}")
         s = []
@@ -1079,8 +1079,8 @@ def _main(argv=None):
     try:
         terms = load_json(a.terms, "terms file")
         private = None if a.no_private else load_json(a.private, "private page")
-        if private is not None and (not isinstance(private, dict) or private.get("schema") != "glassbox.page/1"):
-            raise SetupError("--private is not a glassbox.page/1 page")
+        if private is not None and (not isinstance(private, dict) or private.get("schema") != "athrBOX.page/1"):
+            raise SetupError("--private is not a athrBOX.page/1 page")
         gate = Gate(terms, private, load_toml(None if a.no_config else a.config))
     except SetupError as e:
         print(f"setup error: {e}", file=sys.stderr)

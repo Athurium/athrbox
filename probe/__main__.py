@@ -1,7 +1,7 @@
-"""glassbox probe command line.
+"""athrBOX-probe command line.
 
     python -m probe [--config FILE] scan               # update the local request cache
-    python -m probe [--config FILE] report [--days N]  # print a glassbox.probe/1 report (usage part)
+    python -m probe [--config FILE] report [--days N]  # print a athrBOX.probe/1 report (usage part)
     python -m probe [--config FILE] daily [--days N]   # local-time daily totals, for checking by hand
     python -m probe [--config FILE] push [--days N]    # scan + report + POST to the hub
     python -m probe [--config FILE] push --every 900   # stay running: push, wait, repeat (launchd KeepAlive)
@@ -9,19 +9,19 @@
 Config (TOML, optional; defaults shown):
     machine = "A"                       # this machine's code
     tz = "Asia/Tokyo"                   # only used by `daily`; the hub cuts days itself
-    state = "~/.glassbox/probe.sqlite"
+    state = "~/.athrBOX/probe.sqlite"
     claude_roots = ["~/.claude/projects"]
     codex_roots = ["~/.codex/sessions"]
     antigravity_roots = ["~/.gemini/antigravity-cli/conversations"]
     claude_quota_samples = []           # statusline tap output files (scripts/statusline-tap.sh)
     antigravity_quota_samples = []      # Antigravity statusline tap output (scripts/agy-statusline-tap.sh)
-    account_salt = "glassbox"           # use the same random value on every machine
+    account_salt = "athrBOX"           # use the same random value on every machine
     git_roots = []                      # directories holding repositories (one level deep)
     author_emails = []                  # only commits by these authors are reported
     git_days = 60
     jobs = []                           # [{name, path, ok = "success regex"}]
-    hub_url = "https://glassbox.<tailnet>.ts.net"
-    hub_token_file = "~/.glassbox/hub.token"
+    hub_url = "https://athrbox.<tailnet>.ts.net"
+    hub_token_file = "~/.athrBOX/hub.token"
     hub_alert_url_file = ""             # only with --every: a private file holding an ntfy-style topic URL;
     hub_alert_after = 2                 # after this many pushes in a row cannot reach the hub, POST an alert
     [ssh_aliases]                       # ssh host alias -> real host, for remote normalization
@@ -40,10 +40,10 @@ from zoneinfo import ZoneInfo
 
 from . import local, logs, pricing, quota, report, state
 
-DEFAULTS = {"machine": "A", "tz": "Asia/Tokyo", "state": "~/.glassbox/probe.sqlite",
+DEFAULTS = {"machine": "A", "tz": "Asia/Tokyo", "state": "~/.athrBOX/probe.sqlite",
             "claude_roots": ["~/.claude/projects"], "codex_roots": ["~/.codex/sessions"],
             "antigravity_roots": ["~/.gemini/antigravity-cli/conversations"], "ssh_aliases": {},
-            "claude_quota_samples": [], "antigravity_quota_samples": [], "account_salt": "glassbox",
+            "claude_quota_samples": [], "antigravity_quota_samples": [], "account_salt": "athrBOX",
             "hub_alert_url_file": "", "hub_alert_after": 2}
 EXIT_UNREACHABLE = 75                   # `push` could not reach the hub at all (EX_TEMPFAIL; not 3, Windows abort())
 EXIT_REFUSED = 4                        # the hub answered and refused the report (a crash is 1)
@@ -190,7 +190,7 @@ def post_alert(url, title, text, priority):
     import urllib.request
     try:
         req = urllib.request.Request(url, method="POST", data=text.encode("utf-8"),
-                                     headers={"Title": title, "Priority": priority, "Tags": "glassbox",
+                                     headers={"Title": title, "Priority": priority, "Tags": "athrBOX",
                                               "Content-Type": "text/plain; charset=utf-8"})
         with urllib.request.urlopen(req, timeout=15) as r:
             return 200 <= r.status < 300
@@ -219,14 +219,14 @@ class HubAlert:
                 mins = self.misses * self.seconds // 60
                 print(f"{_stamp()} hub unreachable for {self.misses} pushes: sending an alert",
                       file=sys.stderr, flush=True)
-                self.sent = self.post(self.url, "glassbox hub unreachable",
+                self.sent = self.post(self.url, "AthuriumBox hub unreachable",
                                       f"{self.machine} could not reach the hub for {self.misses} pushes "
                                       f"in a row (about {mins} min).", "high")
             return
         if self.sent:
             mins = self.misses * self.seconds // 60
             print(f"{_stamp()} hub reachable again: sending the all-clear", file=sys.stderr, flush=True)
-            if self.post(self.url, "glassbox hub reachable again",
+            if self.post(self.url, "AthuriumBox hub reachable again",
                          f"{self.machine} reaches the hub again (it was unreachable for about {mins} min).",
                          "default"):
                 self.sent = False
@@ -252,11 +252,11 @@ def hub_alert(config_path, seconds):
 
 def windowless_log(home=None):
     """pythonw.exe (Windows, no console window) sets sys.stdout / sys.stderr to None, so every message
-    and traceback would be lost. Then append them to ~/.glassbox/probe.log instead (rotated at 1 MB).
+    and traceback would be lost. Then append them to ~/.athrBOX/probe.log instead (rotated at 1 MB).
     With a console nothing changes."""
     if sys.stdout is not None and sys.stderr is not None:
         return None
-    path = Path(home or Path.home()) / ".glassbox" / "probe.log"
+    path = Path(home or Path.home()) / ".athrBOX" / "probe.log"
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         if path.exists() and path.stat().st_size > 1_000_000:

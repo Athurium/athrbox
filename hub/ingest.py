@@ -1,4 +1,4 @@
-"""Apply one glassbox.probe/1 report to the hub store (CONTRACT §1, §1.1).
+"""Apply one athrBOX.probe/1 report to the hub store (CONTRACT §1, §1.1).
 
 Every value is type- and range-checked before it touches the database; anything malformed
 raises Rejected (HTTP 400) and the whole report is rolled back.
@@ -100,8 +100,8 @@ def apply(conn, machine, rep, now=None):
     now = now or datetime.now(UTC)
     if not isinstance(rep, dict):
         raise Rejected("report must be an object")
-    if rep.get("schema") != "glassbox.probe/1":
-        raise Rejected("schema must be glassbox.probe/1")
+    if rep.get("schema") != "athrBOX.probe/1":
+        raise Rejected("schema must be athrBOX.probe/1")
     if rep.get("machine") != machine:
         raise Rejected("machine does not match the token")
     m = conn.execute("SELECT probe_version, rebaseline_until FROM machines WHERE id=?", (machine,)).fetchone()

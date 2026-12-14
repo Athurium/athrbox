@@ -26,7 +26,7 @@ def serve_hosts(cfg):
     would allow single characters as Host names."""
     hosts = ((cfg or {}).get("serve") or {}).get("hosts", [])
     if not isinstance(hosts, list) or not all(isinstance(h, str) and h.strip() for h in hosts):
-        raise ValueError('[serve] hosts must be a list of names, e.g. hosts = ["glassbox.<tailnet>.ts.net"]')
+        raise ValueError('[serve] hosts must be a list of names, e.g. hosts = ["athrbox.<tailnet>.ts.net"]')
     return {h.strip().lower() for h in hosts}
 
 
@@ -81,7 +81,7 @@ class Hub:
 
 def make_handler(hub):
     class Handler(BaseHTTPRequestHandler):
-        server_version = "glassbox"
+        server_version = "athrBOX"
         sys_version = ""
         timeout = 30                              # slow or stalled clients
 
@@ -165,5 +165,5 @@ def make_handler(hub):
 def serve(conn, host="127.0.0.1", port=8787, cfg=None):
     httpd = ThreadingHTTPServer((host, port), make_handler(Hub(conn, cfg)))
     httpd.daemon_threads = True
-    print(f"glassbox hub listening on http://{host}:{port}/", flush=True)
+    print(f"AthuriumBox hub listening on http://{host}:{port}/", flush=True)
     httpd.serve_forever()

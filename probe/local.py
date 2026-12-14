@@ -1,4 +1,4 @@
-"""Local facts for glassbox.probe/1: git commits, agent runtimes and scheduled jobs (CONTRACT §1).
+"""Local facts for athrBOX.probe/1: git commits, agent runtimes and scheduled jobs (CONTRACT §1).
 
 git: each repository directly under the configured `git_roots` (and the roots themselves if
 they are repositories). Only commits by the configured author e-mails are reported, as a

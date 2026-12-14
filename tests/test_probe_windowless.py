@@ -30,14 +30,14 @@ class WindowlessTest(unittest.TestCase):
             r = self.run_sim(home)
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertEqual((r.stdout, r.stderr), ("", ""))
-            log = (Path(home) / ".glassbox" / "probe.log").read_text(encoding="utf-8")
+            log = (Path(home) / ".athrBOX" / "probe.log").read_text(encoding="utf-8")
             self.assertIn("(no console)", log)
             self.assertIn("hello stdout", log)
             self.assertIn("hello stderr", log)
 
     def test_rotates_a_large_log(self):
         with tempfile.TemporaryDirectory() as home:
-            d = Path(home) / ".glassbox"
+            d = Path(home) / ".athrBOX"
             d.mkdir()
             (d / "probe.log").write_text("x" * 1_100_000, encoding="utf-8")
             self.assertEqual(self.run_sim(home).returncode, 0)
@@ -51,7 +51,7 @@ class WindowlessTest(unittest.TestCase):
                           "Path.replace = boom\n"
                           "from probe.__main__ import windowless_log")
         with tempfile.TemporaryDirectory() as home:
-            d = Path(home) / ".glassbox"
+            d = Path(home) / ".athrBOX"
             d.mkdir()
             (d / "probe.log").write_text("x" * 1_100_000, encoding="utf-8")
             r = subprocess.run([sys.executable, "-I", "-c", sim.format(root=str(ROOT), home=home)],
@@ -81,7 +81,7 @@ class WindowlessTest(unittest.TestCase):
         from probe.__main__ import windowless_log
         with tempfile.TemporaryDirectory() as home:
             self.assertIsNone(windowless_log(home=home))
-            self.assertFalse(os.path.exists(Path(home) / ".glassbox" / "probe.log"))
+            self.assertFalse(os.path.exists(Path(home) / ".athrBOX" / "probe.log"))
 
 
 if __name__ == "__main__":

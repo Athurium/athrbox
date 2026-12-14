@@ -1,28 +1,28 @@
-# glassbox deployment: hub + Tailscale sidecar + Docker socket proxy (container listing only).
+# AthuriumBox deployment: hub + Tailscale sidecar + Docker socket proxy (container listing only).
 #
 # The host publishes NO ports. The only way in is the tailnet: the sidecar's `tailscale serve`
 # forwards tailnet port 443 to the hub on 127.0.0.1 (shared network namespace). Tailscale
 # Funnel is not enabled (see serve.json).
 #
-# Deploy flow (README.md): the Gitea Actions workflow .gitea/workflows/glassbox.yml builds and
+# Deploy flow (README.md): the Gitea Actions workflow .gitea/workflows/athrBOX.yml builds and
 # pushes the image, then runs `docker compose -f deploy/compose.yaml up -d` on the VM with
-#   GLASSBOX_IMAGE   image path without tag (Gitea repo variable IMAGE)
+#   ATHRBOX_IMAGE   image path without tag (Gitea repo variable IMAGE)
 #   IMAGE_TAG        40-hex commit SHA
 #   DOCKER_GID       group id of the Docker socket (the workflow reads it through the host daemon)
 # Local build instead of a registry image: see compose.build.yaml.
 #
-# Everything private lives on the VM in ${GLASSBOX_DIR:-/opt/glassbox}, bind-mounted read-only and
+# Everything private lives on the VM in ${ATHRBOX_DIR:-/opt/athrBOX}, bind-mounted read-only and
 # never created by compose (create_host_path: false, so a missing directory is an error, not an
 # empty directory silently taking its place):
 #   hub.toml, serve.json, ts_authkey (root only), secrets/<name> (one file per token),
 #   publish/ (publisher only: token, public.toml, terms.json, settings.toml)
 
-name: glassbox
+name: athrbox
 
 services:
-  glassbox:
-    image: "${GLASSBOX_IMAGE:?set GLASSBOX_IMAGE}:${IMAGE_TAG:?set IMAGE_TAG}"
-    container_name: glassbox
+  athrBOX:
+    image: "${ATHRBOX_IMAGE:?set ATHRBOX_IMAGE}:${IMAGE_TAG:?set IMAGE_TAG}"
+    container_name: athrBOX
     restart: unless-stopped
     network_mode: "service:tailscale"        # no network of its own, hence no published ports
     init: true
@@ -37,23 +37,23 @@ services:
     security_opt: ["no-new-privileges:true"]
     tmpfs: ["/tmp"]
     environment:
-      GLASSBOX_CONFIG: /run/glassbox/hub.toml
-      GLASSBOX_SECRETS_DIR: /run/glassbox/secrets
-      GLASSBOX_COLLECT_INTERVAL: "${GLASSBOX_COLLECT_INTERVAL:-300}"
+      ATHRBOX_CONFIG: /run/athrBOX/hub.toml
+      ATHRBOX_SECRETS_DIR: /run/athrBOX/secrets
+      ATHRBOX_COLLECT_INTERVAL: "${ATHRBOX_COLLECT_INTERVAL:-300}"
     volumes:
       # sqlite in WAL mode needs real file locks and fsync: a named volume on the VM's own disk,
       # not a shared host folder. Include this volume in the backup.
-      - glassbox-data:/data
+      - athrBOX-data:/data
       # Only what the hub needs: its config and the token files. ts_authkey is not visible here.
       - type: bind
-        source: "${GLASSBOX_DIR:-/opt/glassbox}/hub.toml"
-        target: /run/glassbox/hub.toml
+        source: "${ATHRBOX_DIR:-/opt/athrBOX}/hub.toml"
+        target: /run/athrBOX/hub.toml
         read_only: true
         bind:
           create_host_path: false
       - type: bind
-        source: "${GLASSBOX_DIR:-/opt/glassbox}/secrets"
-        target: /run/glassbox/secrets
+        source: "${ATHRBOX_DIR:-/opt/athrBOX}/secrets"
+        target: /run/athrBOX/secrets
         read_only: true
         bind:
           create_host_path: false
@@ -70,8 +70,8 @@ services:
     # TS_SERVE_CONFIG with the health check enabled. Env names and the containerboot path were
     # checked against this image.
     image: tailscale/tailscale:v1.104.7@sha256:72c1e19e0aedca96b8533bbb0b4368564410ff20b17e53b804eb6c1f04a31be4
-    container_name: glassbox-tailscale
-    hostname: "${TS_HOSTNAME:-glassbox}"                     # becomes <hostname>.<TAILNET_NAME>.ts.net
+    container_name: athrBOX-tailscale
+    hostname: "${TS_HOSTNAME:-athrbox}"                     # becomes <hostname>.<TAILNET_NAME>.ts.net
     restart: unless-stopped
     # Outbound only: there is no published-port section anywhere in this file.
     # The auth key is read from a file on the VM, never written in this file. Once the node has
@@ -85,7 +85,7 @@ services:
       TS_SERVE_CONFIG: /run/tsconfig/serve.json
       # Tag only. Never add route or exit-node advertising here (the deploy test and the
       # workflow both fail on it).
-      TS_EXTRA_ARGS: "${TS_EXTRA_ARGS:---advertise-tags=tag:glassbox}"
+      TS_EXTRA_ARGS: "${TS_EXTRA_ARGS:---advertise-tags=tag:athrbox}"
       TS_AUTH_ONCE: "true"                                   # use the auth key only when the node is not yet logged in
       TS_ENABLE_HEALTH_CHECK: "true"
       TS_LOCAL_ADDR_PORT: "127.0.0.1:9002"                   # /healthz, reachable only inside the namespace
@@ -93,13 +93,13 @@ services:
       - tailscale-state:/var/lib/tailscale                   # node identity survives restarts and redeploys
       - tailscale-sock:/var/run/tailscale
       - type: bind
-        source: "${GLASSBOX_DIR:-/opt/glassbox}/serve.json"
+        source: "${ATHRBOX_DIR:-/opt/athrBOX}/serve.json"
         target: /run/tsconfig/serve.json
         read_only: true
         bind:
           create_host_path: false
       - type: bind
-        source: "${GLASSBOX_DIR:-/opt/glassbox}/ts_authkey"
+        source: "${ATHRBOX_DIR:-/opt/athrBOX}/ts_authkey"
         target: /run/tsconfig/ts_authkey
         read_only: true
         bind:
@@ -117,11 +117,11 @@ services:
 
   publisher:
     # Public snapshot -> gh-pages (hub/publish.py): export, publish gate, one parentless commit.
-    # Off until /opt/glassbox/publish/token exists (logs "publish disabled"), so deploying this
+    # Off until /opt/athrBOX/publish/token exists (logs "publish disabled"), so deploying this
     # container does not publish. Own uid 10002: it cannot read the hub's secrets/, and the hub
     # (10001) cannot read the publish token. It reads the private page over the shared namespace.
-    image: "${GLASSBOX_IMAGE:?set GLASSBOX_IMAGE}:${IMAGE_TAG:?set IMAGE_TAG}"
-    container_name: glassbox-publisher
+    image: "${ATHRBOX_IMAGE:?set ATHRBOX_IMAGE}:${IMAGE_TAG:?set IMAGE_TAG}"
+    container_name: athrBOX-publisher
     restart: unless-stopped
     network_mode: "service:tailscale"
     init: true
@@ -131,18 +131,18 @@ services:
       tailscale:
         condition: service_healthy
         restart: true
-      glassbox:
+      athrBOX:
         condition: service_healthy
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     tmpfs: ["/tmp"]
     environment:
-      GLASSBOX_PUBLISH_DIR: /run/glassbox-publish
+      ATHRBOX_PUBLISH_DIR: /run/athrBOX-publish
     volumes:
       - type: bind
-        source: "${GLASSBOX_DIR:-/opt/glassbox}/publish"
-        target: /run/glassbox-publish
+        source: "${ATHRBOX_DIR:-/opt/athrBOX}/publish"
+        target: /run/athrBOX-publish
         read_only: true
         bind:
           create_host_path: false
@@ -154,7 +154,7 @@ services:
     # Flag names, port 2375 and user 65534 checked against the image (`-help`) at the first
     # deploy (2026-11-18); pinned to the version that ran then (1.13.2) by digest.
     image: wollomatic/socket-proxy:1.13.2@sha256:ff95d6ff6c27853005ef85eb8f4ab5923dc3d2f1e055f98fb6aeeaceec3fe848
-    container_name: glassbox-docker-proxy
+    container_name: athrBOX-docker-proxy
     restart: unless-stopped
     user: "65534:${DOCKER_GID:?set DOCKER_GID}"              # nobody, plus the group that owns the Docker socket
     command:
@@ -171,6 +171,6 @@ services:
     security_opt: ["no-new-privileges:true"]
 
 volumes:
-  glassbox-data:
+  athrBOX-data:
   tailscale-state:
   tailscale-sock:

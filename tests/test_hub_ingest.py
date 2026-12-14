@@ -21,7 +21,7 @@ def tok(n):
 
 
 def report(rows, frm="2026-11-13T00:00:00Z", to="2026-11-17T02:00:00Z", **extra):
-    rep = {"schema": "glassbox.probe/1", "machine": "A", "probeVersion": "0.1.0",
+    rep = {"schema": "athrBOX.probe/1", "machine": "A", "probeVersion": "0.1.0",
            "usage": {"range": {"from": frm, "to": to},
                      "rows": [{"hourStart": h, "agent": "claude-code", "model": "claude-opus-5-5", "project": "p_x",
                                "requests": n, "unpricedRequests": 0, "tokens": tok(n), "costUsd": n / 100}

@@ -272,7 +272,7 @@ class CheckWebTermsTest(unittest.TestCase):
         rc, out = self.run_cli("--terms", self.d / "nope.json")
         self.assertEqual(rc, 2)
         self.assertIn("setup error", out)
-        self.page.write_text('{"schema": "glassbox.probe/1"}', encoding="utf-8")
+        self.page.write_text('{"schema": "athrBOX.probe/1"}', encoding="utf-8")
         self.assertEqual(self.run_cli()[0], 2)
         (self.web / "index.html").unlink()
         self.page.write_text((RT / "private.json").read_text(encoding="utf-8"), encoding="utf-8")

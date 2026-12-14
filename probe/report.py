@@ -1,4 +1,4 @@
-"""Build the usage part of a glassbox.probe/1 report from the requests table (CONTRACT §1)."""
+"""Build the usage part of a athrBOX.probe/1 report from the requests table (CONTRACT §1)."""
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
@@ -75,5 +75,5 @@ def usage(conn, machine, days=3, now=None, aliases=None):
 
 
 def envelope(machine, tz, body):
-    return {"schema": "glassbox.probe/1", "machine": machine, "probeVersion": VERSION,
+    return {"schema": "athrBOX.probe/1", "machine": machine, "probeVersion": VERSION,
             "pricingVersion": pricing.VERSION, "sentAt": _zulu(datetime.now(UTC)), "tz": tz, **body}

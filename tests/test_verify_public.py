@@ -184,7 +184,7 @@ class GateCliTest(unittest.TestCase):
                 "html comment": lambda x: x.replace("<main>", "<main><!-- built from feat/zorBlax -->", 1),
                 "text node": lambda x: x.replace("<main>", "<main><p>zorBlax</p>", 1),
                 "attribute": lambda x: x.replace("<main>", '<main><p title="zorBlax">a</p>', 1),
-                "title": lambda x: x.replace("<title>glassbox</title>", "<title>glassbox zorBlax</title>", 1),
+                "title": lambda x: x.replace("<title>AthuriumBox</title>", "<title>AthuriumBox zorBlax</title>", 1),
                 "noscript": lambda x: x.replace("<main>", "<main><noscript>zorBlax</noscript>", 1),
                 "other script": lambda x: x.replace("</body>", '<script>const b="zorBlax"</script></body>', 1),
                 "window.X": lambda x: x.replace("</body>", '<script>window.X={"t":"zorBlax"}</script></body>', 1),

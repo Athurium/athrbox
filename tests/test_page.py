@@ -1,4 +1,4 @@
-"""hub/page.py: glassbox.page/1 from the hub store (CONTRACT §2, §2.1), on fabricated data."""
+"""hub/page.py: athrBOX.page/1 from the hub store (CONTRACT §2, §2.1), on fabricated data."""
 import json
 import tempfile
 import threading
@@ -352,7 +352,7 @@ class PageTest(unittest.TestCase):
             base = f"http://127.0.0.1:{httpd.server_address[1]}"
             with urllib.request.urlopen(base + "/page.json", timeout=10) as r:
                 p = json.loads(r.read())
-            self.assertEqual((p["schema"], p["view"]), ("glassbox.page/1", "private"))
+            self.assertEqual((p["schema"], p["view"]), ("athrBOX.page/1", "private"))
             with urllib.request.urlopen(base + "/", timeout=10) as r:
                 body = r.read().decode("utf-8")
                 self.assertTrue(r.headers["Content-Type"].startswith("text/html"))
@@ -432,7 +432,7 @@ class PageTest(unittest.TestCase):
         self.assertIn("a\\u2028b\\u2029c", out)
 
     def test_private_view_checks_host_and_ingest_still_needs_a_token(self):
-        cfg = {**CFG, "serve": {"hosts": ["glassbox.example.ts.net"]}}
+        cfg = {**CFG, "serve": {"hosts": ["athrbox.example.ts.net"]}}
         httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.make_handler(server.Hub(self.conn, cfg)))
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
         port = httpd.server_address[1]
@@ -445,7 +445,7 @@ class PageTest(unittest.TestCase):
             except urllib.error.HTTPError as e:
                 return e.code
         try:
-            for host in (f"127.0.0.1:{port}", "localhost", f"[::1]:{port}", "GLASSBOX.example.ts.net:443"):
+            for host in (f"127.0.0.1:{port}", "localhost", f"[::1]:{port}", "ATHRBOX.example.ts.net:443"):
                 self.assertEqual(get("/page.json", host), 200, host)
             for host in ("attacker.example", f"attacker.example:{port}", "", "127.0.0.1.attacker.example"):
                 self.assertEqual(get("/page.json", host), 421, host)
@@ -462,7 +462,7 @@ class PageTest(unittest.TestCase):
     def test_serve_hosts_must_be_a_list(self):
         self.assertEqual(server.serve_hosts({"serve": {"hosts": ["A.example.ts.net "]}}), {"a.example.ts.net"})
         self.assertEqual(server.serve_hosts({}), set())
-        for bad in ("glassbox.example.ts.net", [""], [1], {"a": 1}):
+        for bad in ("athrbox.example.ts.net", [""], [1], {"a": 1}):
             with self.assertRaises(ValueError, msg=repr(bad)):
                 server.Hub(self.conn, {**CFG, "serve": {"hosts": bad}})
 

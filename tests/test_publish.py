@@ -106,8 +106,8 @@ class PublishTest(unittest.TestCase):
         shutil.copy(RT / "terms.json", d / "terms.json")
         shutil.copy(RT / "public.toml", d / "public.toml")
         (d / "token").write_text("fake-token\n")
-        self.env = {"GLASSBOX_PUBLISH_DIR": str(d), "GLASSBOX_PUBLISH_REPO": "o/r",
-                    "GLASSBOX_PUBLISH_CNAME": "status.example.org", "GLASSBOX_PUBLISH_SOURCE": self.base + "/page.json"}
+        self.env = {"ATHRBOX_PUBLISH_DIR": str(d), "ATHRBOX_PUBLISH_REPO": "o/r",
+                    "ATHRBOX_PUBLISH_CNAME": "status.example.org", "ATHRBOX_PUBLISH_SOURCE": self.base + "/page.json"}
 
     def tearDown(self):
         self.srv.shutdown()
@@ -141,7 +141,7 @@ class PublishTest(unittest.TestCase):
         self.gh.writes.clear()
         self.assertEqual(self.run_once(), "unchanged")
         self.assertEqual(self.gh.writes, [])
-        env = dict(self.env, GLASSBOX_PUBLISH_CNAME="status2.example.org")
+        env = dict(self.env, ATHRBOX_PUBLISH_CNAME="status2.example.org")
         self.assertEqual(self.run_once(env), "published")
         commit, files = self.tip_files()
         self.assertNotEqual(self.gh.refs["gh-pages"], first)
@@ -189,7 +189,7 @@ class PublishTest(unittest.TestCase):
     def test_settings_file_is_read(self):
         d = Path(self.tmp.name)
         (d / "settings.toml").write_text(f'repo = "o/r"\ncname = "file.example.org"\nsource = "{self.base}/page.json"\n')
-        env = {"GLASSBOX_PUBLISH_DIR": str(d)}
+        env = {"ATHRBOX_PUBLISH_DIR": str(d)}
         self.assertEqual(self.run_once(env), "published")
         self.assertEqual(self.tip_files()[1]["CNAME"], b"file.example.org\n")
 
@@ -198,14 +198,14 @@ class PublishTest(unittest.TestCase):
         before = self.gh.refs["gh-pages"]
         self.gh.fail = "trees"
         with self.assertRaises(publish.PublishError):
-            self.run_once(dict(self.env, GLASSBOX_PUBLISH_CNAME="other.example.org"))
+            self.run_once(dict(self.env, ATHRBOX_PUBLISH_CNAME="other.example.org"))
         self.assertEqual(self.gh.refs["gh-pages"], before)
         self.assertNotIn("PATCH", [m for m, _ in self.gh.writes])
 
     def test_only_the_pages_branch_is_ever_written(self):
         for branch in ("develop", "Main", "gh-pages/../main", "heads/main", "refs/heads/main"):
             with self.assertRaises(publish.PublishError):
-                self.run_once(dict(self.env, GLASSBOX_PUBLISH_BRANCH=branch))
+                self.run_once(dict(self.env, ATHRBOX_PUBLISH_BRANCH=branch))
         self.assertEqual(self.gh.writes, [])
 
     def test_logs_never_carry_the_token_or_the_kuma_url(self):
@@ -218,7 +218,7 @@ class PublishTest(unittest.TestCase):
         with contextlib.redirect_stderr(err), contextlib.redirect_stdout(err):
             rc_ok = publish.main([], env=dict(self.env), api=self.base)
             (d / "kuma_push").write_text("http://127.0.0.1:1/push/secret-push-token\n")     # refused port
-            rc_bad = publish.main([], env=dict(self.env, GLASSBOX_PUBLISH_BRANCH="develop"), api=self.base)
+            rc_bad = publish.main([], env=dict(self.env, ATHRBOX_PUBLISH_BRANCH="develop"), api=self.base)
         out = err.getvalue()
         self.assertEqual((rc_ok, rc_bad), (0, 1), out)
         for secret in ("SECRET123", "secret-push-token"):
@@ -229,9 +229,9 @@ class PublishTest(unittest.TestCase):
     def test_refuses_code_branches_and_missing_settings(self):
         for branch in ("main", "master"):
             with self.assertRaises(publish.PublishError):
-                self.run_once(dict(self.env, GLASSBOX_PUBLISH_BRANCH=branch))
+                self.run_once(dict(self.env, ATHRBOX_PUBLISH_BRANCH=branch))
         with self.assertRaises(publish.PublishError):
-            self.run_once({k: v for k, v in self.env.items() if k != "GLASSBOX_PUBLISH_CNAME"})
+            self.run_once({k: v for k, v in self.env.items() if k != "ATHRBOX_PUBLISH_CNAME"})
         self.assertEqual(self.gh.writes, [])
 
     def test_public_page_as_source_is_refused(self):
@@ -240,7 +240,7 @@ class PublishTest(unittest.TestCase):
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         try:
             with self.assertRaises(publish.PublishError):
-                self.run_once(dict(self.env, GLASSBOX_PUBLISH_SOURCE=f"http://127.0.0.1:{srv.server_address[1]}/page.json"))
+                self.run_once(dict(self.env, ATHRBOX_PUBLISH_SOURCE=f"http://127.0.0.1:{srv.server_address[1]}/page.json"))
         finally:
             srv.shutdown()
             srv.server_close()
@@ -253,7 +253,7 @@ def _ago(sec):
 
 
 def _page(*machines):
-    return {"schema": "glassbox.page/1", "view": "private",
+    return {"schema": "athrBOX.page/1", "view": "private",
             "machines": [{"id": f"m{i}", "online": on, "probeLastReport": last} for i, (on, last) in enumerate(machines)]}
 
 
@@ -265,7 +265,7 @@ class ProbeStaleTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.d = Path(self.tmp.name)
         (self.d / "kuma_probes").write_text(self.URL + "\n")
-        self.env = {"GLASSBOX_PUBLISH_DIR": str(self.d)}
+        self.env = {"ATHRBOX_PUBLISH_DIR": str(self.d)}
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -301,7 +301,7 @@ class ProbeStaleTest(unittest.TestCase):
     def test_threshold_setting(self):
         page = _page((True, _ago(2400)))
         self.assertEqual(self.push(page)[0][0], "down")                                   # default 1800
-        self.assertEqual(self.push(page, dict(self.env, GLASSBOX_PUBLISH_PROBESTALE="3600"))[0][0], "up")
+        self.assertEqual(self.push(page, dict(self.env, ATHRBOX_PUBLISH_PROBESTALE="3600"))[0][0], "up")
         (self.d / "settings.toml").write_text("probeStale = 3600\n")
         self.assertEqual(self.push(page)[0][0], "up")
         lim = publish.probe_stale_limit
@@ -350,7 +350,7 @@ class ProbeStaleTest(unittest.TestCase):
         with mock.patch.object(publish, "fetch_private", return_value=page), \
                 mock.patch.object(publish.urllib.request, "urlopen", side_effect=OSError(self.URL)), \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
-            publish.main([], env=dict(self.env, GLASSBOX_PUBLISH_PROBESTALE="x"))
+            publish.main([], env=dict(self.env, ATHRBOX_PUBLISH_PROBESTALE="x"))
         self.assertIn("kuma probes failed", out.getvalue())
         for secret in ("probe-secret-token", "publish-secret-token"):
             self.assertNotIn(secret, out.getvalue())

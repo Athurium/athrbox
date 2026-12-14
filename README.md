@@ -1,6 +1,6 @@
 <div align="center">
 
-# glassbox
+# AthuriumBox
 
 **A self-hosted cockpit for AI-assisted development across several computers.**
 
@@ -84,8 +84,8 @@ The private view is not redacted and has no login of its own: only your devices,
 Requirements: Python 3.12 (standard library only), Docker Compose on the deploy host, a Tailscale account. GitHub, Gitea, Beszel and Uptime Kuma are optional data sources.
 
 ```sh
-python3 -m probe --config ~/.glassbox/probe.toml push      # on each computer, after install-probe.md
-docker exec glassbox glassbox-entrypoint collect all        # on the hub
+python3 -m probe --config ~/.athrBOX/probe.toml push       # on each computer, after install-probe.md
+docker exec athrBOX athrBOX-entrypoint collect all          # on the hub
 python3 -m unittest discover -s tests                       # tests, no dependencies
 ```
 
@@ -104,7 +104,7 @@ tests/     unit tests and red-team samples
 
 ## Credits
 
-Inspired by [iamcheyan/svc-dashboard](https://github.com/iamcheyan/svc-dashboard): the idea of one private dashboard plus a sanitized public snapshot on GitHub Pages. glassbox is a rewrite for several computers, not a fork.
+Inspired by [iamcheyan/svc-dashboard](https://github.com/iamcheyan/svc-dashboard): the idea of one private dashboard plus a sanitized public snapshot on GitHub Pages. AthuriumBox is a rewrite for several computers, not a fork.
 
 ## License
 

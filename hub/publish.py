@@ -9,16 +9,16 @@ Any failure publishes nothing. Messages never carry private values or the token.
 Off by default: without a token file it logs "publish disabled" and does nothing, so deploying
 the publisher container does not publish. The first publish is a deliberate step.
 
-Settings: GLASSBOX_PUBLISH_DIR (default /run/glassbox-publish; never the hub's secrets) holds
+Settings: ATHRBOX_PUBLISH_DIR (default /run/athrBOX-publish; never the hub's secrets) holds
 token, public.toml, terms.json, settings.toml [, kuma_push, kuma_probes]. settings.toml has repo, cname,
-branch, source, interval, probeStale; GLASSBOX_PUBLISH_<KEY> environment variables override it (tests):
-    GLASSBOX_PUBLISH_REPO     owner/name
-    GLASSBOX_PUBLISH_BRANCH   default gh-pages
-    GLASSBOX_PUBLISH_CNAME    custom domain written to CNAME (required)
-    GLASSBOX_PUBLISH_SOURCE   private page URL, default http://127.0.0.1:8787/page.json
-    GLASSBOX_PUBLISH_INTERVAL seconds between runs with --loop, default 3600 (GitHub Pages: soft
+branch, source, interval, probeStale; ATHRBOX_PUBLISH_<KEY> environment variables override it (tests):
+    ATHRBOX_PUBLISH_REPO     owner/name
+    ATHRBOX_PUBLISH_BRANCH   default gh-pages
+    ATHRBOX_PUBLISH_CNAME    custom domain written to CNAME (required)
+    ATHRBOX_PUBLISH_SOURCE   private page URL, default http://127.0.0.1:8787/page.json
+    ATHRBOX_PUBLISH_INTERVAL seconds between runs with --loop, default 3600 (GitHub Pages: soft
                               limit 10 builds per hour)
-    GLASSBOX_PUBLISH_PROBESTALE seconds without a probe report before an online machine counts as
+    ATHRBOX_PUBLISH_PROBESTALE seconds without a probe report before an online machine counts as
                               stale (kuma_probes), default 1800 (two probe intervals), 900..86400
 
     python -m hub.publish [--once | --loop]
@@ -45,7 +45,7 @@ from .bundle import bundle
 
 ROOT = Path(__file__).resolve().parent.parent
 API = "https://api.github.com"
-UA = "glassbox-publisher"
+UA = "athrBOX-publisher"
 PAGES_BRANCH = "gh-pages"          # the only branch this code ever writes (review: allowlist, not blocklist)
 
 
@@ -170,27 +170,27 @@ def fetch_private(url):
             page = json.loads(r.read())
     except (OSError, ValueError) as e:
         raise PublishError(f"cannot fetch the private page ({e.__class__.__name__})") from None
-    if not isinstance(page, dict) or page.get("schema") != "glassbox.page/1" or page.get("view") == "public":
-        raise PublishError("the source is not a private glassbox.page/1")
+    if not isinstance(page, dict) or page.get("schema") != "athrBOX.page/1" or page.get("view") == "public":
+        raise PublishError("the source is not a private athrBOX.page/1")
     return page
 
 
 def settings(env):
-    """settings.toml in the publish directory, overridden by GLASSBOX_PUBLISH_<KEY> variables."""
-    d = Path(env.get("GLASSBOX_PUBLISH_DIR", "/run/glassbox-publish"))
+    """settings.toml in the publish directory, overridden by ATHRBOX_PUBLISH_<KEY> variables."""
+    d = Path(env.get("ATHRBOX_PUBLISH_DIR", "/run/athrBOX-publish"))
     try:
         s = tomllib.loads((d / "settings.toml").read_text(encoding="utf-8")) if (d / "settings.toml").is_file() else {}
     except (OSError, ValueError) as e:
         raise PublishError(f"cannot read settings.toml ({e.__class__.__name__})") from None
     s = {k: str(v) for k, v in s.items()}
     for k in ("repo", "cname", "branch", "source", "interval", "probeStale"):
-        if env.get(f"GLASSBOX_PUBLISH_{k.upper()}"):
-            s[k] = env[f"GLASSBOX_PUBLISH_{k.upper()}"]
+        if env.get(f"ATHRBOX_PUBLISH_{k.upper()}"):
+            s[k] = env[f"ATHRBOX_PUBLISH_{k.upper()}"]
     return d, s
 
 
 def run_once(env=os.environ, api=API):
-    d = Path(env.get("GLASSBOX_PUBLISH_DIR", "/run/glassbox-publish"))
+    d = Path(env.get("ATHRBOX_PUBLISH_DIR", "/run/athrBOX-publish"))
     token = (d / "token").read_text(encoding="utf-8").strip() if (d / "token").is_file() else ""
     if not token:
         return "disabled"
@@ -214,7 +214,7 @@ def _kuma(env, ok, msg, name="kuma_push"):
     """Report to an Uptime Kuma push URL (optional file `name` in the publish dir: kuma_push for the
     publisher itself, kuma_probes for probe staleness). Never raises, never prints the URL: it carries
     the push token."""
-    d = Path(env.get("GLASSBOX_PUBLISH_DIR", "/run/glassbox-publish"))
+    d = Path(env.get("ATHRBOX_PUBLISH_DIR", "/run/athrBOX-publish"))
     try:
         url = (d / name).read_text(encoding="utf-8").strip()
     except (OSError, ValueError):                     # ValueError: not UTF-8; main() calls this outside a try
@@ -264,7 +264,7 @@ def check_probes(env):
     channels, so no machine names). Runs every cycle, also when publishing is disabled or failed.
     If the private page cannot be fetched, nothing is pushed this cycle: the kuma_push monitor
     already reports that failure, and a missing push makes this monitor alert in time as well."""
-    d = Path(env.get("GLASSBOX_PUBLISH_DIR", "/run/glassbox-publish"))
+    d = Path(env.get("ATHRBOX_PUBLISH_DIR", "/run/athrBOX-publish"))
     if not (d / "kuma_probes").is_file():
         return
     _, cfg = settings(env)
@@ -308,7 +308,7 @@ def check_config(name, text):
 
 def main(argv=None, env=os.environ, api=API):
     ap = argparse.ArgumentParser(prog="hub.publish")
-    ap.add_argument("--loop", action="store_true", help="run forever, every GLASSBOX_PUBLISH_INTERVAL seconds")
+    ap.add_argument("--loop", action="store_true", help="run forever, every ATHRBOX_PUBLISH_INTERVAL seconds")
     ap.add_argument("--check-config", choices=["public.toml", "terms.json"],
                     help="read that file from stdin, print ok / unknown keys: N / rejected, and exit")
     a = ap.parse_args(argv)

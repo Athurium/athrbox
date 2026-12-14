@@ -1,5 +1,5 @@
 {
- "schema": "glassbox.probe/1",
+ "schema": "athrBOX.probe/1",
  "machine": "A",
  "probeVersion": "0.1.0",
  "pricingVersion": "2026-11-17",

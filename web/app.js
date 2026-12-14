@@ -1,8 +1,8 @@
-/* glassbox front end core: i18n, data normalisation, formatters, shared components, background, router.
-   Reads the page data only (glassbox.page/1, schema/CONTRACT.md §2). Every key may be missing or null. */
+/* AthuriumBox front end core: i18n, data normalisation, formatters, shared components, background, router.
+   Reads the page data only (athrBOX.page/1, schema/CONTRACT.md §2). Every key may be missing or null. */
 (function(){
 'use strict';
-const G = window.GLASSBOX_APP = {pages: {}};
+const G = window.ATHRBOX_APP = {pages: {}};
 const Q = new URLSearchParams(location.search);
 const FROZEN = Q.has('t') && isFinite(parseFloat(Q.get('t'))) ? parseFloat(Q.get('t')) : null;
 const REDUCE = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -10,9 +10,9 @@ G.STATIC = FROZEN !== null || REDUCE;
 const $ = G.$ = id => document.getElementById(id);
 
 /* ------------------------------------------------------------------ i18n */
-const DICT = window.GLASSBOX_I18N || {};
+const DICT = window.ATHRBOX_I18N || {};
 const LANGS = ['zh', 'ja', 'en'], LOCALE = {zh: 'zh-CN', ja: 'ja-JP', en: 'en-US'};
-const missing = window.GLASSBOX_I18N_MISSING = new Set();
+const missing = window.ATHRBOX_I18N_MISSING = new Set();
 function store(k, v){ try{ if(v === undefined) return localStorage.getItem(k); if(v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); }catch(e){ return null; } return null; }
 /* Language preference: 'auto' (default: follow the browser) or a fixed language. A fixed choice is
    kept in localStorage; ?lang=zh|ja|en sets it, ?lang=auto clears it. */
@@ -94,9 +94,9 @@ const obj = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
 const str = v => typeof v === 'string' ? v : null;
 const tok = v => { v = obj(v); return {input: num(v.input), output: num(v.output), cacheRead: num(v.cacheRead), cacheWrite: num(v.cacheWrite), reasoning: num(v.reasoning)}; };
 G.totTok = k => k.input + k.output + k.cacheRead + k.cacheWrite;
-/* machine icons: Phosphor duotone paths from web/icons.js (window.GLASSBOX_ICONS); the names are the
+/* machine icons: Phosphor duotone paths from web/icons.js (window.ATHRBOX_ICONS); the names are the
    closed list of CONTRACT §2.1; anything else is treated as unset and gets the default */
-const MICON = (window.GLASSBOX_ICONS || {}).machine || {}, UICON = (window.GLASSBOX_ICONS || {}).ui || {};
+const MICON = (window.ATHRBOX_ICONS || {}).machine || {}, UICON = (window.ATHRBOX_ICONS || {}).ui || {};
 const MCOLOR = {blue: '#6c97d6', green: '#79b98a', paper: '#efeadd', violet: '#a48ee0', orange: '#e3894d', cyan: '#5fb7b0', yellow: '#dba843', red: '#e0645a'};
 const MCOLORS = ['blue', 'green', 'paper', 'violet', 'orange', 'cyan', 'yellow', 'red'];
 const defIcon = (role, os) => role === 'dev' || role === 'work' ? (os === 'macos' || os === null || role === 'work' ? 'laptop' : 'desktop')
@@ -420,7 +420,7 @@ G.multiAcct = () => new Set(D.quota.map(q => q.agent + '\u0000' + q.account)).si
 /* Inputs: today's tokens, the Claude Code share of Claude Code + Codex requests, the 30-day cost trend, the cache hit rate.
    The template rotates by the local date of generatedAt in the page zone, so a snapshot always shows the same piece; ?art=N previews one. */
 function art(){
-  const lib = window.GLASSBOX_ART, cv = $('art'); if(!lib || !cv) return null;
+  const lib = window.ATHRBOX_ART, cv = $('art'); if(!lib || !cv) return null;
   const TD = D.today, totTok = G.totTok(TD.tokens), req = a => (TD.byAgent.find(x => x.agent === a) || {}).requests || 0;
   const cc = req('claude-code'), cx = req('codex'), share = cc + cx ? cc / (cc + cx) : 1;
   const date = F.localDate(D.generatedAt) || (/^\d{4}-\d{2}-\d{2}/.test(D.generatedAt || '') ? D.generatedAt.slice(0, 10) : '');

@@ -1,4 +1,4 @@
-// glassbox 样稿共用的虚构数据。除 contributions.total 取自公开的 GitHub 主页外，数字全部是编的；项目名只用公开仓库或「私有项目」。
+// AthuriumBox 样稿共用的虚构数据。除 contributions.total 取自公开的 GitHub 主页外，数字全部是编的；项目名只用公开仓库或「私有项目」。
 // 各样稿用 <script src="sample-data.js"></script> 引入，读 window.GB。
 window.GB = {
   generatedAt: "2026-11-17T10:30:00+09:00",

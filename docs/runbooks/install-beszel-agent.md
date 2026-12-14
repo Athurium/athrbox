@@ -1,6 +1,6 @@
 # Install the Beszel agent
 
-Machines: A, B, D. The Beszel hub already runs on the deploy host and lists only the deploy host and its VM today. The glassbox hub reads it through a read-only account (`[beszel]` in `hub.toml`), and keeps only systems named in `[beszel.map]`.
+Machines: A, B, D. The Beszel hub already runs on the deploy host and lists only the deploy host and its VM today. The AthuriumBox hub reads it through a read-only account (`[beszel]` in `hub.toml`), and keeps only systems named in `[beszel.map]`.
 
 Check the exact commands and options against the current Beszel documentation before running: the agent options and the connection modes have changed between releases. Everything here is an external change: **ASK THE USER FIRST**.
 
@@ -18,7 +18,7 @@ Until the user decides: install on A and D with the default direction, and do **
 
 ## 1. Add the system in the Beszel hub (ASK THE USER FIRST)
 
-In the Beszel hub UI (admin account, which is the user's), choose "Add system", enter a name, and copy the generated public key (and token if the version shows one). The name must equal the left-hand side of the matching `[beszel.map]` entry in the glassbox `hub.toml`; the right-hand side is this machine's code.
+In the Beszel hub UI (admin account, which is the user's), choose "Add system", enter a name, and copy the generated public key (and token if the version shows one). The name must equal the left-hand side of the matching `[beszel.map]` entry in the AthuriumBox `hub.toml`; the right-hand side is this machine's code.
 
 ## 2. Install the agent
 
@@ -33,13 +33,13 @@ Keep the agent's port reachable only from the Beszel hub (host firewall or LAN s
 - Agent side: the service is running (`launchctl list | grep -i beszel` on macOS; `Get-Service *beszel*` on Windows) and listens on its port (macOS: `lsof -iTCP -sTCP:LISTEN -P | grep -i beszel`; Windows: `Get-Process *beszel* | ForEach-Object { Get-NetTCPConnection -State Listen -OwningProcess $_.Id }`).
 - Hub side: the system turns "up" in the Beszel UI within a minute and shows CPU, memory and disk.
 
-## 3. Map it for glassbox
+## 3. Map it for AthuriumBox
 
-On the VM's `/opt/glassbox/hub.toml` (edited by the user with sudoedit), make sure `[beszel.map]` contains `"<BESZEL_SYSTEM_NAME>" = "<MACHINE_CODE>"` (the systems for A, B, D, C, V). Then restart the hub or wait for the next collect.
+On the VM's `/opt/athrBOX/hub.toml` (edited by the user with sudoedit), make sure `[beszel.map]` contains `"<BESZEL_SYSTEM_NAME>" = "<MACHINE_CODE>"` (the systems for A, B, D, C, V). Then restart the hub or wait for the next collect.
 
 **Verify**
 ```sh
-docker exec glassbox glassbox-entrypoint collect monitors
+docker exec athrBOX athrBOX-entrypoint collect monitors
 ```
 Expect `beszel` in the output to report a systems count including this machine, with no `error`.
 
@@ -48,6 +48,6 @@ Expect `beszel` in the output to report a systems count including this machine, 
 Do these in order when a machine is added to Beszel later; skipping any step makes the hub drop the machine.
 
 1. In the Beszel (PocketBase) admin, open the `systems` record of the new system and add the hub's read-only account to its `users` field. Without this the hub never sees the system at all (no warning is possible).
-2. On the VM, add `"<BESZEL_SYSTEM_NAME>" = "<MACHINE_CODE>"` under `[beszel.map]` in `/opt/glassbox/hub.toml` (the user edits it with sudoedit). A system that the hub sees but that is not in the map is dropped, and the page shows a `machine-config` warning with a count.
-3. Restart the hub: `docker restart glassbox`.
-4. Check: `docker exec glassbox glassbox-entrypoint collect monitors` reports `unmapped` without this system, and the machine card shows current CPU, memory and disk values.
+2. On the VM, add `"<BESZEL_SYSTEM_NAME>" = "<MACHINE_CODE>"` under `[beszel.map]` in `/opt/athrBOX/hub.toml` (the user edits it with sudoedit). A system that the hub sees but that is not in the map is dropped, and the page shows a `machine-config` warning with a count.
+3. Restart the hub: `docker restart athrBOX`.
+4. Check: `docker exec athrBOX athrBOX-entrypoint collect monitors` reports `unmapped` without this system, and the machine card shows current CPU, memory and disk values.
