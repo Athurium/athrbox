@@ -199,7 +199,7 @@ page = {
                       "memPct": round(50 + 10 * rnd.random(), 1)} for h in range(24)]}
         for i, label, role, os_ in MACHINES
     ],
-    # One row per service: the hub merges the container (Beszel/Docker) and the monitor (Kuma) of the
+    # One row per service: the hub merges the container (Beszel/Docker) and the uptime monitor of the
     # same service before export, because masked names cannot be matched afterwards.
     "services": [
         {"name": "report-worker", "kind": "both", "machine": "V", "status": "down", "uptimePct24h": 96.5, "cpuPct": None, "memBytes": None},

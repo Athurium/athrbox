@@ -156,24 +156,24 @@ The script then runs e.g. `ssh root@athr-rp-03 sudo cat /opt/athrBOX/publish/pub
 
 A dry run prints "same" or "differs (N lines)" per file, never contents; `--show-diff` adds a diff, which is private. `--apply` validates the local TOML and JSON, compares every file first, then asks the running publisher whether its code accepts each file it is about to write (prints only `ok`, `unknown keys: N` or `rejected`; `ATHRBOX_PUBLISHER` overrides the container name). Any other answer, including a publisher too old to have `--check-config`, refuses the whole apply before anything is written: the publisher rejects keys it does not know, so deploy the new code first, then sync the config. Then it writes each differing or missing file through a temp file next to it that is 0640 from the start, installs it (root, group 10002, mode 0640) and re-fetches it to confirm. It touches no other file and restarts nothing: the publisher reads the files on every run.
 
-## Publisher alerts (Uptime Kuma)
+## Publisher alerts (Uptimepage)
 
-The publisher can push to two optional Uptime Kuma push monitors, each one URL in its own file in `/opt/athrBOX/publish/` (root, group 10002, mode 0640, like the other files there). The URLs carry the push token: the publisher never prints them. A missing or empty file means no push. A file that is not an http(s) URL logs "`<file>` is not a valid http(s) URL" and sends nothing.
+The publisher can ping two optional Uptimepage heartbeat monitors, each one ping URL in its own file in `/opt/athrBOX/publish/` (root, group 10002, mode 0640, like the other files there). The URLs are secrets: the publisher never prints them. A missing or empty file means no ping. A success calls the URL and a failure calls `<url>/fail`, with the status text as the request body (it shows on the monitor, not in the notification). A file that is not an http(s) URL without `?` or `#` logs "`<file>` is not a valid ping URL" and sends nothing.
 
 | File | Pushed every run | Status |
 |---|---|---|
-| `kuma_push` | the publish result | up: `published` / `unchanged`; down: `failed` / `error`. Nothing is pushed while publishing is disabled (no `token`). |
-| `kuma_probes` | probe staleness, also when publishing is disabled or fails | up: `probes ok (n)`; down: `stale probes: k of n`. Counts only, never machine names, because Kuma can forward messages to notification channels. |
+| `ping_publish` | the publish result | up: `published` / `unchanged`; down: `failed` / `error`. Nothing is pushed while publishing is disabled (no `token`). |
+| `ping_probes` | probe staleness, also when publishing is disabled or fails | up: `probes ok (n)`; down: `stale probes: k of n`. Counts only, never machine names, because messages can reach notification channels. |
 
-A machine counts as stale when it has a probe (`probeLastReport` set), is online on the private page, and its last probe report is older than `probeStale` seconds. A machine that is switched off is not online, so it does not count. Online with a stale probe means Beszel reports the machine up, so a machine without a Beszel agent cannot be checked this way: its `online` drops with its probe, 15 minutes after the last report. If the publisher cannot fetch the private page, it pushes nothing to `kuma_probes` that run: `kuma_push` reports the failure, and the missing push trips the probe monitor as well.
+A machine counts as stale when it has a probe (`probeLastReport` set), is online on the private page, and its last probe report is older than `probeStale` seconds. A machine that is switched off is not online, so it does not count. Online with a stale probe means Beszel reports the machine up, so a machine without a Beszel agent cannot be checked this way: its `online` drops with its probe, 15 minutes after the last report. If the publisher cannot fetch the private page, it pushes nothing to `ping_probes` that run: `ping_publish` reports the failure, and the missing push trips the probe monitor as well.
 
-To create a monitor: in Uptime Kuma, Add New Monitor, type **Push**, set the heartbeat interval a bit above the publisher `interval` (the deployed `interval = 600` uses a 15-minute heartbeat with 1 retry; the default 3600 s would need about 70 minutes). Write the push URL it shows into the file, for example `kuma_probes`:
+To create a monitor: in Uptimepage, add a **Heartbeat** monitor with a period a bit above the publisher `interval` (for `interval = 600`, 15 minutes with 5 minutes grace) and attach your notification channel to it. Write its ping URL into the file, for example `ping_probes`:
 
 ```sh
-sudo install -o root -g 10002 -m 0640 /dev/null /opt/athrBOX/publish/kuma_probes
-sudo sh -c 'cat > /opt/athrBOX/publish/kuma_probes'   # paste the push URL, then Ctrl-D
+sudo install -o root -g 10002 -m 0640 /dev/null /opt/athrBOX/publish/ping_probes
+sudo sh -c 'cat > /opt/athrBOX/publish/ping_probes'   # paste the ping URL, then Ctrl-D
 ```
 
-Kuma alerts when a push says down, and when pushes stop, so a dead publisher trips both monitors.
+Uptimepage alerts on a `/fail` call, and when the calls stop, so a dead publisher trips both monitors.
 
-`settings.toml` keys for this (the publisher reads them on every run): `interval` (seconds between runs, 600 to 86400, default 3600) and `probeStale` (seconds, 900 to 86400, default 1800, which is two 15-minute probe intervals). A machine is flagged at most one publisher `interval` after it goes stale, plus the monitor's retries (Kuma applies retries to a pushed down as well), so a long `interval` delays the alert.
+`settings.toml` keys for this (the publisher reads them on every run): `interval` (seconds between runs, 600 to 86400, default 3600) and `probeStale` (seconds, 900 to 86400, default 1800, which is two 15-minute probe intervals). A machine is flagged at most one publisher `interval` after it goes stale, plus the monitor's confirmation delay, so a long `interval` delays the alert.
