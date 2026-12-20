@@ -74,7 +74,7 @@ Each item has an expected result. Do not call the deploy done until all hold.
 7. **Secrets loaded** (names only, no values):
    ```sh
    docker exec athrBOX athrBOX-entrypoint check-secrets
-   # expect: one "NAME: set" line per file in secrets/ (GITHUB_TOKEN, GITEA_MAIN_TOKEN, BESZEL_PASSWORD)
+   # expect: one "NAME: set" line per file in secrets/ (GITHUB_TOKEN, BESZEL_PASSWORD, UPTIMEPAGE_TOKEN)
    ```
 8. **Docker proxy lists only.**
    ```sh
@@ -91,16 +91,16 @@ for p in ('/containers/json?all=1','/containers/x/json','/containers/x/logs','/i
    # expect: [] false map[]
    ```
    The Pangolin dashboard shows `athrBOX-newt` (or the site) online; no `NET_ADMIN`, no `/dev/net/tun`, no published port.
-10. **A collector run works.** `docker exec athrBOX athrBOX-entrypoint collect all` prints lines for github, gitea and `monitors:` without `error`. The retired VPN monitor is reported as `skipped` (there is no section for it in `hub.toml` any more). A plain `docker exec athrBOX python -m hub ...` would not have the secrets: always go through `athrBOX-entrypoint`.
+10. **A collector run works.** `docker exec athrBOX athrBOX-entrypoint collect all` prints `github:` and `monitors:` lines without `error`. A source with no section in `hub.toml` is reported as `skipped`. A plain `docker exec athrBOX python -m hub ...` would not have the secrets: always go through `athrBOX-entrypoint`.
 
-## 7. Collectors and the Gitea organisation check
+## 7. Collectors
 
 ```sh
 docker exec athrBOX athrBOX-entrypoint collect all
 ```
-**Verify**: no `error` entries in the `monitors:` line; `github:` and `gitea:` print counts.
+**Verify**: no `error` entries in the `monitors:` line; `github:` prints counts.
 
-Organisation repositories: pick one organisation repository you contribute to and check that `GET /api/v1/user/repos?limit=50` lists it. The user runs this check (it needs the token): `printf 'Authorization: token %s\n' "$(sudo cat /opt/athrBOX/secrets/gitea_main_token)" | curl -sS -H @- "<GITEA_URL>/api/v1/user/repos?limit=50"` (the token goes through stdin, not the command line). If it is missing, report to the lead: the collector in `hub/sources.py` needs a `/orgs/{org}/repos` listing added. Do not patch it on rp-03.
+With Gitea only: also check that `GET /api/v1/user/repos?limit=50` lists an organisation repository you contribute to. The user runs this check (it needs the token): `printf 'Authorization: token %s\n' "$(sudo cat /opt/athrBOX/secrets/gitea_main_token)" | curl -sS -H @- "<GITEA_URL>/api/v1/user/repos?limit=50"` (the token goes through stdin, not the command line). If it is missing, the collector in `hub/sources.py` needs a `/orgs/{org}/repos` listing added. Do not patch it on rp-03.
 
 ## 8. Register machines and hand out tokens (the user)
 
