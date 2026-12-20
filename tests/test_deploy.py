@@ -188,6 +188,17 @@ class DeployTest(unittest.TestCase):
             cfg = tomllib.loads(r.stdout)
             self.assertEqual(cfg["serve"]["hosts"], ["box.example", "athrBOX"])
             self.assertEqual((cfg["tz"], cfg["docker"]["machine"]), ("Asia/Dhaka", "a$(id)"))
+            # [beszel] from its own variables, with [beszel.map] given before it in ATHRBOX_HUB_TOML
+            bz = {**env, "ATHRBOX_HUB_TOML": '[beszel.map]\n"sys" = "rp05"',
+                  "BESZEL_URL": "https://beszel.example", "BESZEL_USER": "ro@example.com"}
+            r = subprocess.run(["sh", ep, "page"], env=bz, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(tomllib.loads(r.stdout)["beszel"],
+                             {"url": "https://beszel.example", "user": "ro@example.com",
+                              "password_env": "BESZEL_PASSWORD", "map": {"sys": "rp05"}})
+            for bad in ({"BESZEL_USER": 'x"\n[serve]'}, {"BESZEL_USER": ""}):
+                r = subprocess.run(["sh", ep, "page"], env={**bz, **bad}, capture_output=True, text=True)
+                self.assertEqual(r.returncode, 1, bad)
             for bad in ('x"]', "https://box.example", "box.example:8787"):
                 r = subprocess.run(["sh", ep, "page"], env={**env, "ATHRBOX_DOMAIN": bad},
                                    capture_output=True, text=True)

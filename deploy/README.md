@@ -36,6 +36,7 @@ Without Coolify: `cp .env.example .env`, fill it in, `docker compose up -d --bui
 | `DOCKER_GID` | required. `stat -c %g /var/run/docker.sock` on the host |
 | `ATHRBOX_TZ` | default `Asia/Dhaka`; a whole-hour offset zone. The public snapshot accepts only `Asia/Dhaka`, `Asia/Tokyo` or `UTC`, and shows it |
 | `ATHRBOX_HUB_TOML` | collector settings, from [`hub.example.toml`](hub.example.toml). Empty = no data sources |
+| `BESZEL_URL`, `BESZEL_USER` | Beszel hub and its read-only account; the hub then writes `[beszel]` itself, so `ATHRBOX_HUB_TOML` holds only `[beszel.map]` |
 | `BESZEL_PASSWORD`, `UPTIMEPAGE_TOKEN`, `GITHUB_TOKEN`, `GITEA_MAIN_TOKEN` | read-only tokens for the sources you configure |
 | `CLOUDFLARE_*`, `ATHRBOX_PUBLIC_TOML`, `ATHRBOX_TERMS_JSON` | public snapshot: [`publish-cloudflare.md`](../docs/runbooks/publish-cloudflare.md) |
 

@@ -49,6 +49,9 @@ services:
       # Optional collector config, TOML, multiline (deploy/hub.example.toml).
       ATHRBOX_HUB_TOML: "${ATHRBOX_HUB_TOML:-}"
       ATHRBOX_COLLECT_INTERVAL: "${ATHRBOX_COLLECT_INTERVAL:-300}"
+      # Beszel hub and its read-only account (PocketBase login e-mail); [beszel.map] goes in ATHRBOX_HUB_TOML.
+      BESZEL_URL: "${BESZEL_URL:-}"
+      BESZEL_USER: "${BESZEL_USER:-}"
       # Tokens, all optional: a source without its token is skipped.
       BESZEL_PASSWORD: "${BESZEL_PASSWORD:-}"
       UPTIMEPAGE_TOKEN: "${UPTIMEPAGE_TOKEN:-}"
