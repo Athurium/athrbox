@@ -41,7 +41,7 @@ Systems visible to the read-only account but omitted from `[beszel.map]` are dro
 docker exec athrBOX athrBOX-entrypoint collect monitors
 ```
 
-Expect `beszel` to report `"systems"` including the new machine, with no `"error"`.
+Expect `beszel` to report no `"error"` and its `"systems"` count to go up by one.
 
 ## Renaming a machine code
 

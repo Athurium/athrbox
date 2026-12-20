@@ -40,7 +40,7 @@ Place the user-supplied `.local/redact_terms.local.json` (git-ignored) inside th
 python3 scripts/privacy_scan.py; echo "exit=$?"
 ```
 
-Expect `exit=0` and no hits.
+Expect `exit=0` and no hits. Then smoke-test the hook with `git commit --allow-empty -m "hook check"` (it runs the hook and succeeds), and remove the empty commit with `git reset --soft HEAD~1`.
 
 ## 2. Create `~/.athrBOX/probe.toml`
 
@@ -110,7 +110,7 @@ Expect `pushed: {"ok": true, ...}`.
 
 Optional: `hub_alert_url_file = "~/.athrBOX/alert.url"` (an `https://` ntfy-style topic URL, mode `600`) and `hub_alert_after = 2` send an alert when `--every` fails to reach the hub (exit `75`) repeatedly. **ASK THE USER FIRST** before sending to an external notifier.
 
-Optional taps (edit agent `settings.json` — **ASK THE USER FIRST** and back up the file): `scripts/statusline-tap.sh` (`claude_quota_samples`) and `scripts/agy-statusline-tap.sh` (`antigravity_quota_samples`, needs `jq` and `sha256sum`/`shasum`).
+Optional taps (edit agent `settings.json` — **ASK THE USER FIRST** and back up the file; both need `jq`): `scripts/statusline-tap.sh` (`claude_quota_samples`) and `scripts/agy-statusline-tap.sh` (`antigravity_quota_samples`, also needs `sha256sum`/`shasum`).
 
 ## 4. Schedule on Linux (systemd)
 
@@ -120,7 +120,7 @@ Optional taps (edit agent `settings.json` — **ASK THE USER FIRST** and back up
 git worktree add --detach ~/.athrBOX/app origin/dev
 ```
 
-Create `/etc/systemd/system/athrbox-probe.service`:
+Create `/etc/systemd/system/athrbox-probe.service` (assumes the `root` user with paths under `/root`; adapt the paths and add `User=` for another user):
 
 ```ini
 [Unit]
