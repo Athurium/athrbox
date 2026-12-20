@@ -1,5 +1,6 @@
 """OpenCode provider pricing, catalogue script and gate allowlist (stdlib unittest, no network)."""
 import importlib.util
+import json
 import unittest
 from pathlib import Path
 
@@ -25,7 +26,9 @@ class PricingTest(unittest.TestCase):
         self.assertNotAlmostEqual(go, zen)
         small = tokens(1000)
         self.assertAlmostEqual(pricing.cost("claude-haiku-5-5", small), 1000 * 0.10 / 1e6)
-        self.assertAlmostEqual(pricing.cost("claude-code/claude-haiku-5-5", small), 1000 * 0.10 / 1e6)
+        self.assertIsNone(pricing.cost("claude-code/claude-haiku-5-5", small))
+        self.assertIsNone(pricing.cost("opencode-go/gpt-6-astra", small))
+        self.assertIsNone(pricing.cost("unknown-provider/claude-haiku-5-5", small))
 
     def test_peak_multiplier_uses_request_utc_time(self):
         t = tokens(1_000_000)
@@ -33,6 +36,7 @@ class PricingTest(unittest.TestCase):
         model = "opencode-go/deepseek-v4.1-flash"
         cases = {
             "2026-12-14T02:00:00Z": base * 2.0,      # Monday 02:00 UTC
+            "2026-12-14T02:00:00z": base * 2.0,      # lowercase z accepted
             "2026-12-14T04:00:00Z": base,            # Monday 04:00 UTC: end is exclusive
             "2026-12-14T05:00:00Z": base,            # Monday 05:00 UTC
             "2026-12-14T06:00:00Z": base * 2.0,      # Monday 06:00 UTC
@@ -113,16 +117,20 @@ class CatalogueScriptTest(unittest.TestCase):
                  ov_in=[{"when": {"context": {"gte": 100000}}, "price": 2}],
                  ov_out=[{"when": {"context": {"gte": 100000}}, "price": 3}]),
             chat("go-embed", 0.02, 0, typ="embedding"),
+            chat("Bad Name", 1, 2),
+            chat("x@y", 1, 2),
         ]}
         zen = {"data": [
             chat("zen-chat", 0.56, 1.76, {"read": 0.104}),
             chat("zen-ttl", 0.2, 1.2, {"read": 0.02, "write": {"5m": 0.25, "1h": 0.5}}),
             chat("muse-ember-1.1-free", 0, 0, {"read": 0}),
         ]}
+        self.go, self.zen = go, zen
         self.existing = {"_note": "old note", "version": "old", "models": {
             "claude-opus-5": {"input": 5, "output": 25},
             "opencode-go/removed-model": {"input": 9},
             "opencode/old-removed": {"input": 8},
+            "gemini-4-neon": {"input": 3, "output": 15},
         }}
         self.warn = []
         self.new = oc_prices.build_pricing(self.existing, go, zen, "2026-12-20", warn=self.warn.append)
@@ -130,9 +138,35 @@ class CatalogueScriptTest(unittest.TestCase):
     def test_existing_non_opencode_and_removed_models_are_kept(self):
         m = self.new["models"]
         self.assertEqual(m["claude-opus-5"], {"input": 5, "output": 25})
+        self.assertEqual(m["gemini-4-neon"], {"input": 3, "output": 15})
         self.assertEqual(m["opencode-go/removed-model"], {"input": 9})
         self.assertEqual(m["opencode/old-removed"], {"input": 8})
-        self.assertEqual(len(self.existing["models"]), 3)            # input document not mutated
+        self.assertEqual(len(self.existing["models"]), 4)            # input document not mutated
+        keys = list(m)
+        self.assertEqual(keys[:2], ["claude-opus-5", "gemini-4-neon"])
+        self.assertEqual(keys[2:], sorted(keys[2:]))                  # OpenCode entries sorted by key
+
+    def test_invalid_catalogue_ids_are_skipped_and_reported(self):
+        m = self.new["models"]
+        self.assertNotIn("opencode-go/Bad Name", m)
+        self.assertNotIn("opencode-go/x@y", m)
+        self.assertTrue(any("Bad Name" in w and "invalid id" in w for w in self.warn))
+        self.assertTrue(any("x@y" in w and "invalid id" in w for w in self.warn))
+
+    def test_reversing_catalogue_lists_gives_identical_output(self):
+        rev = oc_prices.build_pricing(
+            self.existing,
+            {"data": list(reversed(self.go["data"]))},
+            {"data": list(reversed(self.zen["data"]))},
+            "2026-12-20", warn=lambda message: None)
+        self.assertEqual(json.dumps(self.new, ensure_ascii=False, indent=1),
+                         json.dumps(rev, ensure_ascii=False, indent=1))
+
+    def test_version_stays_when_only_model_order_changes(self):
+        existing = {"_note": "old note", "version": "2026-12-01",
+                    "models": dict(reversed(list(self.new["models"].items())))}
+        same = oc_prices.build_pricing(existing, self.go, self.zen, "2027-01-01", warn=lambda message: None)
+        self.assertEqual(same["version"], "2026-12-01")
 
     def test_chat_prices_and_per_ttl_cache_writes(self):
         m = self.new["models"]
@@ -161,6 +195,13 @@ class CatalogueScriptTest(unittest.TestCase):
             "over": 100000, "input": 0.5, "cacheRead": 0.05, "cacheWrite5m": 0.625, "output": 2.5})
         self.assertNotIn("opencode-go/go-bad-override", m)
         self.assertTrue(any("opencode-go/go-bad-override" in w and "skipped" in w for w in self.warn))
+
+    def test_minutes_accepts_24_00_only_and_rejects_after_24(self):
+        self.assertEqual(oc_prices._minutes("24:00"), 1440)
+        for bad in ("25:00", "24:01", "99:00", "12:60"):
+            with self.subTest(bad):
+                with self.assertRaises(ValueError):
+                    oc_prices._minutes(bad)
 
     def test_version_note_and_diff_summary(self):
         self.assertEqual(self.new["version"], "2026-12-20")

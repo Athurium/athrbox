@@ -82,7 +82,7 @@ class OpenCodeTest(unittest.TestCase):
         gone = self.req("o:m4")                                      # its session row is gone
         self.assertIsNone(gone["cwd"])
         self.assertEqual(gone["model"], "opencode-go/gpt-6-astra")
-        self.assertAlmostEqual(gone["cost"], (1000 * 10 + 50 * 50 + 200 * 1.0 + 30 * 12.5) / 1e6)
+        self.assertIsNone(gone["cost"])                              # no opencode-go/gpt-6-astra entry: no bare fallback
 
     def test_provider_is_stored_locally_and_stripped_in_the_report(self):
         path = self.root / "opencode.db"
