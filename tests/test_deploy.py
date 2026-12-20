@@ -200,7 +200,9 @@ class DeployTest(unittest.TestCase):
                 r = subprocess.run(["sh", ep, "page"], env={**bz, **bad}, capture_output=True, text=True)
                 self.assertEqual(r.returncode, 1, bad)
             # a [beszel] table in ATHRBOX_HUB_TOML would duplicate the generated one: fail clearly
-            for dup in ("[beszel]\nurl = \"https://old.example\"", "  [beszel] # old table"):
+            for dup in ("[beszel]\nurl = \"https://old.example\"", "  [beszel] # old table",
+                        "[beszel]\r\nurl = \"x\"\r\n", "[beszel]\r # old\r\n",
+                        "[ beszel ]\nurl = \"x\"", "[\"beszel\"]\nurl = \"x\"", "['beszel']\nurl = \"x\""):
                 r = subprocess.run(["sh", ep, "page"],
                                    env={**bz, "ATHRBOX_HUB_TOML": dup},
                                    capture_output=True, text=True)
