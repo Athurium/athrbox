@@ -15,7 +15,7 @@ Status: the early discussion is closed (2026-11-17), and implementation has begu
 | AI quotas | Claude (7 days / 5 hours), Codex (5 hours / week), Antigravity (5 hours / week) usage percentage and reset time | Claude: `rate_limits` sampled from statusline stdin (`scripts/statusline-tap.sh`); Codex: `rate_limits` in the logs; Antigravity: `quota` from statusline stdin (`scripts/agy-statusline-tap.sh`). OpenCode offers no quota windows, so by design it has no quota card |
 | Agent runtimes | CLI versions, running processes, active session count (Claude Code, Codex, Antigravity, OpenCode) | Each machine's probe |
 | Code activity | GitHub contribution heatmap and commits, Gitea commits, local repos with no remote | GitHub API, Gitea API, the probe scanning git log |
-| Machines and services | CPU / memory / disk / uptime per machine; container state; service availability | Beszel, Uptime Kuma, a read-only Docker API |
+| Machines and services | CPU / memory / disk / uptime per machine; container state | Beszel, a read-only Docker API |
 | Ops jobs | Last success time of scheduled jobs such as backups | Logs or state files |
 
 Not doing: time-to-first-token latency (the reference site gets it from its own gateway, and we install no gateway), write-type management features.
@@ -27,7 +27,7 @@ Each computer                            Coolify app host (no host ports publish
 ┌────────────────┐  HTTPS via Pangolin   ┌──────────────────────────────────────────┐
 │ probe (Python) │  ──────────────────►  │ AthuriumBox: /ingest → sqlite            │
 │ only, no text  │  link + hub token     │ collectors: GitHub / Gitea / Beszel /    │
-└────────────────┘                       │          Kuma / Docker                   │
+└────────────────┘                       │          Uptimepage / Docker             │
                                          │ private view ◄── Pangolin SSO            │
                                          │ publisher: export → redact → gate → push │
                                          │ newt site connector · docker-socket-proxy│

@@ -2,7 +2,7 @@
 
 This runbook configures the publisher driver that writes the public snapshot to a **Cloudflare
 Pages** project with **Direct Upload**. It is the alternative to the default GitHub `gh-pages`
-driver; the publisher loop, export, publish gate, `interval`, `probeStale` and Uptime Kuma
+driver; the publisher loop, export, publish gate, `interval`, `probeStale` and Uptimepage alert
 behaviour are shared and unchanged.
 
 **Scope:** production deployments only. Branch previews and pull-request deployments are out of

@@ -13,8 +13,8 @@ host = "0.0.0.0"              # listen on the compose network; no host port is p
 port = 8787
 tz = "Asia/Tokyo"             # must be a whole-hour offset zone (CONTRACT section 0)
 
-# Commit author addresses that count as yours on Gitea (used when the login does not match).
-author_emails = ["<AUTHOR_EMAIL>"]
+# Gitea only: commit author addresses that count as yours (used when the login does not match).
+# author_emails = ["<AUTHOR_EMAIL>"]
 
 # Host headers the page routes (/, /index.html, /page.json) accept; anything else gets HTTP 421.
 # Default is only 127.0.0.1, localhost and ::1 (the container healthcheck uses 127.0.0.1).
@@ -41,14 +41,12 @@ color = "blue"
 login = "<GITHUB_LOGIN>"
 token_env = "GITHUB_TOKEN"    # fine-grained, read-only token
 
-[[gitea]]
-name = "main"
-url = "<GITEA_URL>"
-user = "<GITEA_USER>"
-token_env = "GITEA_MAIN_TOKEN"
-
-# Only one Gitea instance. For a second one add another [[gitea]] block with its own token_env
-# and its own file under secrets/.
+# Optional, only if you run Gitea: uncomment, and put the token in secrets/gitea_main_token.
+# [[gitea]]
+# name = "main"
+# url = "<GITEA_URL>"
+# user = "<GITEA_USER>"
+# token_env = "GITEA_MAIN_TOKEN"
 
 [beszel]
 url = "http://<BESZEL_HOST>:<BESZEL_PORT>"   # the Beszel hub on athr-rp-02 (address or Pangolin public name)
@@ -62,10 +60,10 @@ password_env = "BESZEL_PASSWORD"
 "<BESZEL_SYSTEM_NAME_RP05>" = "rp05"    # dev box and probe, DE
 "<BESZEL_SYSTEM_NAME_RP07>" = "rp07"    # spare Coolify app host, IN
 
-[kuma]
-url = "http://<KUMA_HOST>:<KUMA_PORT>"      # Uptime Kuma, wherever the user runs it
-slug = "<KUMA_STATUS_PAGE_SLUG>"
+[uptimepage]                  # service monitors; delete the section if unused
+token_env = "UPTIMEPAGE_TOKEN"   # secrets/uptimepage_token: a key with scope targets:read only
 machine = "rp03"
+# org = "<ORG_SLUG>"          # only if the key is not bound to one organisation
 
 [docker]
 url = "http://docker-proxy:2375"
