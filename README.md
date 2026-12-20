@@ -61,7 +61,7 @@ Screenshots are retaken with `scripts/screenshots.sh <base-url>` against a redac
 
 ## Privacy model
 
-The private view is not redacted and has no login of its own: the only way in from the internet is Pangolin's SSO-protected `hub.<domain>` resource, so it is no longer a VPN-only page. `ingest.<domain>` is the machine endpoint: it is not SSO-protected, but every request needs a Pangolin Shareable Link token plus the hub's Bearer machine token, and its Block rules cover `/`, `/page.json` and `/healthz`. Everything that leaves the private side goes through three independent layers:
+The private view is not redacted and has no login of its own: the only way in from the internet is Pangolin's SSO-protected `hub.<domain>` resource, so it is no longer a VPN-only page. `ingest.<domain>` is the machine endpoint: every request needs a Pangolin Shareable Link token plus the hub's Bearer machine token, and its Block rules cover `/`, `/page.json` and `/healthz`. Everything that leaves the private side goes through three independent layers:
 
 1. **Export** (`hub/export.py`): the public page is rebuilt from `schema/public_fields.json`, never trimmed from the private one. Private repositories, projects, services and devices become same-length placeholders before any styling; CSS blur is never treated as a privacy boundary. Commit titles lose secrets, e-mail addresses, IPs, paths and every private name.
 2. **Publish gate** (`scripts/verify_public.py`): an independent checker with its own rules compares the output with the real private names, then scans for addresses, keys and outside resources. Any hit rejects the publish; its messages show ordinals, never the values. Red-team samples in `tests/redteam/` must all be blocked.

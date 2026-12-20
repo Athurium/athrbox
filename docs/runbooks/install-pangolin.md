@@ -3,7 +3,7 @@
 Goal: reach the hub from the internet without opening a port, through **Pangolin on athr-rp-01**:
 
 - `hub.<domain>` — people, Protected by Platform SSO.
-- `ingest.<domain>` — probes, not Protected, but every request must carry a Pangolin Shareable Link token **and** the hub's per-machine Bearer token.
+- `ingest.<domain>` — probes. Every request must carry a Pangolin access token **and** the hub's per-machine Bearer token.
 
 The connector is the **Pangolin CLI running on the app host** (a system service, not part of the Compose file). The hub is published on that host's loopback only, so both resources use the site of that host, method `http`, hostname `localhost`, port `8787`. Keep Pangolin's default of forwarding the public Host header.
 
@@ -57,7 +57,7 @@ Same site, second public HTTP resource:
 | Target hostname | `localhost` |
 | Target port | `8787` |
 
-Authentication: **not Protected** (no SSO). Add a **Shareable Link** access token and require it **on every request**; Pangolin then forwards these two headers, which the probe must send:
+Authentication: **keep it on** (leave Platform SSO enabled) and create a **Shareable Link** access token for the resource. Do not turn authentication off: Pangolin's documentation does not say a token is checked on an open resource. The probe passes the login with these two headers:
 
 - `P-Access-Token-Id: <token id>`
 - `P-Access-Token: <token>`
@@ -66,28 +66,22 @@ This is on top of the hub's own `Authorization: Bearer <machine token>`; both la
 
 **WARN — do not use Pangolin Basic Header Auth on this resource.** It rewrites the `Authorization` header, which is exactly where the hub's Bearer machine token lives; every probe would then be rejected with 401. Use the Shareable Link token headers instead.
 
-**WARN — do not mix path-rule authentication on one resource.** Authentication rules that apply to some paths and not others on the same resource leaked requests past the intended rule in `fosrl/pangolin#2551` (CVE-2026-136132, fixed in Pangolin 1.21.0). The user runs `1.28.3-ee`, which is patched, but the design here avoids path-rule auth entirely: two separate resources, one auth mode each.
-
-Add **Block Access** rules on this resource for these paths, so the unprotected hostname cannot serve the UI even to someone holding the share token:
-
-- `/`
-- `/page.json`
-- `/healthz`
+Optional: **Block Access** rules for `/page.json` and `/healthz`. The hub already refuses the page on this hostname (421).
 
 **Verify** (with the share token exported as `PAN_ACCESS_TOKEN_ID` / `PAN_ACCESS_TOKEN`):
 
 ```sh
-for p in / /page.json; do
+for p in / /page.json; do   # with the token
   curl -s -o /dev/null -w "$p %{http_code}\n" \
     -H "P-Access-Token-Id: $PAN_ACCESS_TOKEN_ID" -H "P-Access-Token: $PAN_ACCESS_TOKEN" \
     "https://ingest.<domain>$p"
 done
 # expect: 421 for both — the hub refuses the UI paths on this hostname
 curl -s -o /dev/null -w '%{http_code}\n' https://ingest.<domain>/healthz
-# expect: a Pangolin block (403/404), not 200 {"ok": true}
+# without the token headers: expect 401 or a login redirect, never 200
 ```
 
-A 200 on `/` or `/page.json` means `ATHRBOX_DOMAIN` is the ingest name or the resource rewrites the Host header: fix it before going on. A probe POST to `/ingest` with a real token and body `{}` answers 400; without the `Authorization` header, 401.
+Also run `curl -s -o /dev/null -w '%{http_code}\n' -X POST https://ingest.<domain>/ingest` with no headers: 401. A 200 on `/` or `/page.json` means `ATHRBOX_DOMAIN` is the ingest name or the resource rewrites the Host header: fix it before going on. A probe POST to `/ingest` with a real token and body `{}` answers 400; without the `Authorization` header, 401.
 
 ## 4. Where the tokens live
 
