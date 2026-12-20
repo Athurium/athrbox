@@ -10,7 +10,7 @@ keep it private by default, and run the tests.
 
 | Path | What |
 |---|---|
-| `hub/` | Server + collectors (GitHub/Gitea/Beszel/Kuma/Docker) + exporter/publisher. Runs as uid 10001 (hub) / 10002 (publisher). |
+| `hub/` | Server + collectors (GitHub/Gitea/Beszel/Uptimepage/Docker) + exporter/publisher. Runs as uid 10001 (hub) / 10002 (publisher). |
 | `probe/` | Stdlib-only scanner that runs on each machine every 15 min and POSTs to the hub. |
 | `web/` | Vanilla-JS single-page dashboard (no build step) with a zh/ja/en picker in `web/i18n.js`. |
 | `schema/` | `CONTRACT.md` (normative data contract) + `public_fields.json` (public allowlist) + examples. |
@@ -18,7 +18,9 @@ keep it private by default, and run the tests.
 | `docs/runbooks/` | Operator procedures. External changes are **ASK-USER-FIRST** by convention. |
 | `docs/project/` | Dated journal (`progress.json`, `BACKLOG.md`) — history, do not rewrite. `PLAN.md` is living. |
 | `design/` | Historical mockup/style exploration — leave as artifacts. |
-| `tests/` | 387 tests, stdlib `unittest`, includes `tests/redteam/` fixtures that assert the publish gate refuses bad snapshots. |
+| `tests/` | 389 tests, stdlib `unittest`, includes `tests/redteam/` fixtures that assert the publish gate refuses bad snapshots. |
+
+Branches: `main` is released; changes reach `dev` through a pull request.
 
 ## Hard rules
 
@@ -67,7 +69,7 @@ disagree, resolve the disagreement, never paper over it.
 ```sh
 # Full suite (test_sync_publish needs python3.12 on PATH — hence the shim)
 mkdir -p /tmp/opencode/pybin && ln -sf $(command -v python3) /tmp/opencode/pybin/python3.12
-PATH=/tmp/opencode/pybin:$PATH python3 -m unittest discover -s tests   # 387 tests
+PATH=/tmp/opencode/pybin:$PATH python3 -m unittest discover -s tests   # 389 tests
 
 python3 scripts/check_web.py                    # web/i18n.js key parity + web sanity
 node --check web/app.js && node --check web/pages.js

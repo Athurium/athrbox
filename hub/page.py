@@ -401,7 +401,7 @@ def _norm(s):
 
 
 def _services(conn, cfg):
-    """One row per service: a container (Beszel stats / Docker state) and the Kuma monitor of the
+    """One row per service: a container (Beszel stats / Docker state) and the uptime monitor of the
     same service are merged here, before any masking (CONTRACT §2)."""
     merge = (cfg.get("services") or {}).get("merge") or {}
     cont = {}

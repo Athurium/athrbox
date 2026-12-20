@@ -7,8 +7,6 @@
 Claude Code, Codex, Antigravity and OpenCode usage, quotas, code activity and machine health in one page:
 a full private view that is internet-reachable behind Pangolin SSO, and a sanitized public snapshot anyone can see.
 
-[**Live public snapshot →**](https://status.itms.work)
-
 ![Overview](docs/screenshots/overview.png)
 
 </div>
@@ -20,9 +18,9 @@ a full private view that is internet-reachable behind Pangolin SSO, and a saniti
 | **AI usage** | Requests, tokens, cache hits and API-equivalent cost per day, hour, model and project | A probe on each computer reads the local Claude Code, Codex, Antigravity and OpenCode logs and session databases |
 | **Quotas** | Claude (7 days / 5 hours), Codex and Antigravity windows, OpenCode's rolling / weekly / monthly windows, with the subscription plan: used %, reset time, pace | Claude and Antigravity statusline samples, Codex log events, and Paseo's cached usage reports (cache-only: no vendor call, no credentials) |
 | **Agent runtimes** | CLI versions, running processes, active sessions per machine, for Claude Code, Codex, Antigravity and OpenCode | Probe |
-| **Code activity** | Contribution heatmap, commit log, weekday and hour-of-day rhythm | GitHub API, Gitea API, local `git log` |
+| **Code activity** | Contribution heatmap, commit log, weekday and hour-of-day rhythm | GitHub API and local `git log`; Gitea API if you have one |
 | **Machines** | CPU, memory, disk, uptime, online state, 24-hour history | [Beszel](https://beszel.dev) agents on every host, read through a read-only account |
-| **Services** | Containers and monitors, merged per service, with uptime | Uptime Kuma, Beszel, a read-only Docker API |
+| **Services** | Containers and monitors, merged per service, with uptime | Uptimepage, Beszel, a read-only Docker API |
 
 Five pages (Overview, Usage, Code, Machines, Services), each panel expandable, in English, 中文 and 日本語.
 
@@ -37,7 +35,7 @@ Five pages (Overview, Usage, Code, Machines, Services), each panel expandable, i
 </tr>
 </table>
 
-Screenshots are retaken with `scripts/screenshots.sh [base-url]` (default: the public snapshot; en, 1440×900). It loads each page with `?t=8`, the page's still frame, so KPI numbers show their final values and the background art is not mid-animation.
+Screenshots are retaken with `scripts/screenshots.sh <base-url>` against a redacted public snapshot, never the private view (en, 1440×900). It loads each page with `?t=8`, the page's still frame, so KPI numbers show their final values and the background art is not mid-animation.
 
 ## How it works
 
@@ -45,8 +43,8 @@ Screenshots are retaken with `scripts/screenshots.sh [base-url]` (default: the p
  each computer                        athr-rp-03 (Coolify, no published ports)
 ┌───────────────┐  HTTPS via Pangolin ┌────────────────────────────────────────────┐
 │ probe         │ ──────────────────► │ hub: /ingest → SQLite                       │
-│ aggregates    │  link + hub token   │      collectors: GitHub · Gitea · Beszel ·  │
-│ only, no text │                     │      Uptime Kuma · Docker                   │
+│ aggregates    │  link + hub token   │      collectors: GitHub · Beszel ·          │
+│ only, no text │                     │      Uptimepage · Docker                    │
 └───────────────┘                     │      private view ◄── Pangolin SSO          │
                                       │ publisher: export → redact → gate → push    │
                                       │ newt site connector · docker-socket-proxy   │
@@ -57,7 +55,8 @@ Screenshots are retaken with `scripts/screenshots.sh [base-url]` (default: the p
 
 - **Probe** (`probe/`): Python 3.12 standard library, runs every 15 minutes on each computer (launchd or Task Scheduler; today the Linux dev box `athr-rp-05`). It reads the local Claude Code, Codex, Antigravity and OpenCode history and git, and sends aggregate numbers only: no prompts, no command lines, no absolute paths. Its config can name a `pangolin_token_file` for the ingest resource's access-token headers.
 - **Hub** (`hub/`): the stack is four containers on the Coolify app host `athr-rp-03` — the hub, the publisher, a read-only Docker socket proxy and the newt site connector. Nothing publishes a host port. The private view is internet-reachable only through the SSO-protected `hub.<domain>` resource that Pangolin (with Gerbil, on `athr-rp-01`) serves over the newt tunnel; `ingest.<domain>` is the separate endpoint for probes.
-- **Publisher** (`hub/publish.py`): on a schedule (hourly by default; the live site uses the 10-minute minimum) it rebuilds the public page from a field allowlist, runs the publish gate (`scripts/verify_public.py`) on exactly the files it is about to push, and skips unchanged content. Two drivers share that loop: the default GitHub Pages `gh-pages` driver replaces the branch with a single parentless commit, so it keeps no history of old snapshots; the Cloudflare Pages Direct Upload driver (`driver = "cloudflare"`, `account_id`, `project`, `api_token_env`) creates a production deployment instead, with the custom domain set in the Cloudflare dashboard.
+- **Publisher** (`hub/publish.py`): on a schedule (hourly by default, 10 minutes at the least) it rebuilds the public page from a field allowlist, runs the publish gate (`scripts/verify_public.py`) on exactly the files it is about to push, and skips unchanged content. Two drivers share that loop: the default GitHub Pages `gh-pages` driver replaces the branch with a single parentless commit, so it keeps no history of old snapshots; the Cloudflare Pages Direct Upload driver (`driver = "cloudflare"`, `account_id`, `project`, `api_token_env`) creates a production deployment instead, with the custom domain set in the Cloudflare dashboard.
+- **Alerts** (optional): the publisher pings [Uptimepage](https://uptimepage.dev) heartbeat monitors when publishing fails or a machine's probe stops reporting. The same service supplies the uptime monitors on the Services page.
 - **Page** (`web/`): framework-free static HTML. The private and public views are the same page with different data, inlined into one file.
 
 ## Privacy model
@@ -80,13 +79,17 @@ The private view is not redacted and has no login of its own: the only way in fr
 | Cloudflare Pages Direct Upload | [`docs/runbooks/publish-cloudflare.md`](docs/runbooks/publish-cloudflare.md) |
 | Publisher (driver, token, repo, domain, schedule) | [`hub/publish.py`](hub/publish.py) (module docstring), [`deploy/compose.yaml`](deploy/compose.yaml) |
 
-Requirements: Python 3.12 (standard library only), Docker Compose on the deploy host (Coolify), and a Pangolin instance with a public domain. GitHub, Gitea, Beszel and Uptime Kuma are optional data sources; Cloudflare Pages is an optional publisher target.
+Requirements: Python 3.12 (standard library only), Docker Compose on the deploy host (Coolify), and a Pangolin instance with a public domain. GitHub, Beszel, Uptimepage and Gitea are optional data sources; Cloudflare Pages is an optional publisher target.
 
 ```sh
 python3 -m probe --config ~/.athrBOX/probe.toml push       # on each computer, after install-probe.md
 docker exec athrBOX athrBOX-entrypoint collect all          # on the hub
 python3 -m unittest discover -s tests                       # tests, no dependencies
 ```
+
+## Development
+
+`main` is the released branch. Work goes on a feature branch and into `dev` through a pull request.
 
 ## Project layout
 
@@ -103,7 +106,9 @@ tests/     unit tests and red-team samples
 
 ## Credits
 
-Inspired by [iamcheyan/svc-dashboard](https://github.com/iamcheyan/svc-dashboard): the idea of one private dashboard plus a sanitized public snapshot on GitHub Pages. AthuriumBox is a rewrite for several computers, not a fork.
+Forked from [glassbox](https://github.com/hakupao/glassbox).
+
+glassbox took the idea of one private dashboard plus a sanitized public snapshot on GitHub Pages from [iamcheyan/svc-dashboard](https://github.com/iamcheyan/svc-dashboard).
 
 ## License
 

@@ -30,8 +30,8 @@ Rules for every runbook:
 | # | Follow-up (from `docs/project/progress.json`, S13) | Handled in |
 |---|---|---|
 | 1 | Install the pre-commit privacy hook on every clone (`.git/hooks` is not versioned) | install-probe.md step 1 (also do it on every other clone) |
-| 2 | Gitea read-only token (single instance); GitHub fine-grained read-only token | deploy/README.md section 1 (what to create); deploy-hub.md step 2 (who hands them over) |
-| 3 | Verify Gitea `/user/repos` includes organisation repositories on the instance, else add `/orgs/{org}/repos` | deploy-hub.md section 7 (check procedure; code change needed only if the check fails) |
+| 2 | GitHub fine-grained read-only token (Gitea token only if you run Gitea) | deploy/README.md section 1 (what to create); deploy-hub.md step 2 (who hands them over) |
+| 3 | Gitea only: verify `/user/repos` includes organisation repositories | deploy-hub.md section 7 |
 | 4 | Start the deploy hub from a fresh database | deploy/README.md section 3; deploy-hub.md section 5 |
 | 5 | Beszel agents | install-beszel-agent.md |
 | 6 | Give the probe a path to the hub without a VPN client on the probe machine | install-pangolin-newt.md (ingest.<domain> + machine token) |
