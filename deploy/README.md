@@ -37,13 +37,14 @@ Without Coolify: `cp .env.example .env`, fill it in, `docker compose up -d --bui
 | `ATHRBOX_DOMAIN` | required. Bare host name for the private view, e.g. `hub.<domain>` (no scheme, port or path). Never `ingest.<domain>`. |
 | `DOCKER_GID` | required. `stat -c %g /var/run/docker.sock` on the host |
 | `ATHRBOX_TZ` | default `Asia/Dhaka`; whole-hour offset zone. The public allowlist accepts `Asia/Dhaka`, `Asia/Tokyo` or `UTC`. |
+| `ATHRBOX_PORT` | default `8787`; host loopback port bound to container port `8787` (`127.0.0.1:8787`) |
 | `ATHRBOX_COLLECT_INTERVAL` | default `300` seconds |
 | `ATHRBOX_HUB_TOML` | multiline collector and machine settings (see [`hub.example.toml`](hub.example.toml)). Empty = no data sources |
 | `BESZEL_URL`, `BESZEL_USER`, `BESZEL_PASSWORD` | Beszel hub URL, read-only PocketBase account login e-mail, and password. `BESZEL_URL` and `BESZEL_USER` allow only letters, digits and `. : / @ _ + -`. The entrypoint writes `[beszel]` itself — put only `[beszel.map]` in `ATHRBOX_HUB_TOML` (adding `[beszel]` there creates a duplicate TOML table and the hub crash-loops). |
 | `UPTIMEPAGE_TOKEN` | API key with scope `targets:read` only |
 | `GITHUB_TOKEN`, `GITEA_MAIN_TOKEN` | read-only tokens for git sources you configure |
 | `CLOUDFLARE_*`, `ATHRBOX_PUBLIC_TOML`, `ATHRBOX_TERMS_JSON` | public snapshot: [`publish-cloudflare.md`](../docs/runbooks/publish-cloudflare.md) |
-| `ATHRBOX_PING_PUBLISH`, `ATHRBOX_PING_PROBES` | optional Uptimepage heartbeat ping URLs (section 5) |
+| `ATHRBOX_PING_PUBLISH`, `ATHRBOX_PING_PROBES` | optional Uptimepage heartbeat ping URLs (section 6) |
 
 Coolify rules:
 
@@ -65,28 +66,26 @@ The entrypoint prepends `db`, `host`, `port`, `tz` and appends `[beszel]` (when 
   - `icon` — `laptop` | `desktop` | `server` | `vm` | `nas` | `mini` | `cloud` | `pi`
   - `color` — `blue` | `green` | `paper` | `violet` | `orange` | `cyan` | `yellow` | `red`
   - Machine codes themselves appear in the public snapshot (list them in `codes` in `ATHRBOX_PUBLIC_TOML`).
-- `[uptimepage]` — `token_env = "UPTIMEPAGE_TOKEN"`, `machine = "rp-03"` (optional `org` if the key is not bound to one org, optional `url` to override `https://app.uptimepage.dev`). Monitors are created in the Uptimepage account; when calling `POST /api/v1/targets`, the `http` `check` object requires all fields including `headers`, `body`, `expected_body_contains`, `verify_tls`, `basic_auth`, `bearer_token` and `ip_version`.
+- `[uptimepage]` — `token_env = "UPTIMEPAGE_TOKEN"`, `machine = "rp-03"` (optional `org` if the key is not bound to one org, optional `url` to override `https://app.uptimepage.dev`). The hub itself only reads (`targets:read`). Monitors are created in the Uptimepage account; when calling `POST /api/v1/targets`, the `http` `check` object requires all fields including `headers`, `body`, `expected_body_contains`, `verify_tls`, `basic_auth`, `bearer_token` and `ip_version` (verified on 2026-12-20 when creating a monitor).
 - `[docker]` — `url = "http://docker-proxy:2375"`, `machine = "rp-03"`.
 
 Renaming a machine code: Beszel history and Docker `container_state` rows are both replaced on the next collect run, so they follow the new code cleanly.
 
 ## 4. Deploy and register machines
 
-Deploy, then run [`deploy-hub.md`](../docs/runbooks/deploy-hub.md). The hub refuses a database whose `schema_version` differs from the code, so always start fresh on a new deploy.
+Deploy, then run [`deploy-hub.md`](../docs/runbooks/deploy-hub.md). The hub refuses a database whose `schema_version` differs from the code, so always start fresh on a new deploy — never copy a development database into the data volume (a dev DB with the same schema version would be accepted silently).
 
-Register each probe machine from the `athrBOX` container terminal (or `docker exec` on **athr-rp-03**). The command is `athrBOX-entrypoint machine add` (not `add-machine`). The token is printed once; only its SHA-256 hash is stored, and running it again replaces the token:
+**The user runs `machine add` (an agent never runs it or reads the token).** The command is `athrBOX-entrypoint machine add` (not `add-machine`). The token is printed once; only its SHA-256 hash is stored, and running it again replaces the token.
 
-```sh
-athrBOX-entrypoint machine add rp-05 --role dev --os linux
-```
-
-From the host shell, redirect straight to a private file so the token is not echoed:
+Prefer redirecting straight to a private file outside the repository on **athr-rp-03**:
 
 ```sh
-(umask 077; docker exec athrBOX athrBOX-entrypoint machine add rp-05 --role dev --os linux > token-rp-05.txt)
+(umask 077; docker exec athrBOX athrBOX-entrypoint machine add rp-05 --role dev --os linux > ~/token-rp-05.txt)
 ```
 
-Roles: `dev`, `work`, `deploy`, `gitea`. OS: `linux`, `macos`, `windows`. Store the token on the probe machine ([`install-probe.md`](../docs/runbooks/install-probe.md)), then delete the temporary file.
+If run inside Coolify's `athrBOX` container terminal, the user copies the token from their own screen instead.
+
+Roles: `dev`, `work`, `deploy`, `gitea`. OS: `linux`, `macos`, `windows`. Hand the token over via the hidden prompt in [`install-probe.md`](../docs/runbooks/install-probe.md), then delete the temporary file.
 
 ## 5. Backups and rollback
 
