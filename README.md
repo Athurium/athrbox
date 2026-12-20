@@ -40,22 +40,22 @@ Screenshots are retaken with `scripts/screenshots.sh <base-url>` against a redac
 ## How it works
 
 ```
- each computer                        athr-rp-03 (Coolify, no published ports)
+ each computer                        athr-rp-03 (Coolify, loopback port only)
 ┌───────────────┐  HTTPS via Pangolin ┌────────────────────────────────────────────┐
 │ probe         │ ──────────────────► │ hub: /ingest → SQLite                       │
 │ aggregates    │  link + hub token   │      collectors: GitHub · Beszel ·          │
 │ only, no text │                     │      Uptimepage · Docker                    │
 └───────────────┘                     │      private view ◄── Pangolin SSO          │
                                       │ publisher: export → redact → gate → push    │
-                                      │ newt site connector · docker-socket-proxy   │
+                                      │ docker-socket-proxy                         │
                                       └────────────────────────────────────────────┘
                                                           │ one-commit force push
-                                         GitHub Pages or Cloudflare Pages (public snapshot)
+                                         Cloudflare Pages (public snapshot)
 ```
 
 - **Probe** (`probe/`): Python 3.12 standard library, runs every 15 minutes on each computer (launchd or Task Scheduler; today the Linux dev box `athr-rp-05`). It reads the local Claude Code, Codex, Antigravity and OpenCode history and git, and sends aggregate numbers only: no prompts, no command lines, no absolute paths. Its config can name a `pangolin_token_file` for the ingest resource's access-token headers.
-- **Hub** (`hub/`): the stack is four containers on the Coolify app host `athr-rp-03` — the hub, the publisher, a read-only Docker socket proxy and the newt site connector. Nothing publishes a host port. The private view is internet-reachable only through the SSO-protected `hub.<domain>` resource that Pangolin (with Gerbil, on `athr-rp-01`) serves over the newt tunnel; `ingest.<domain>` is the separate endpoint for probes.
-- **Publisher** (`hub/publish.py`): on a schedule (hourly by default, 10 minutes at the least) it rebuilds the public page from a field allowlist, runs the publish gate (`scripts/verify_public.py`) on exactly the files it is about to push, and skips unchanged content. Two drivers share that loop: the default GitHub Pages `gh-pages` driver replaces the branch with a single parentless commit, so it keeps no history of old snapshots; the Cloudflare Pages Direct Upload driver (`driver = "cloudflare"`, `account_id`, `project`, `api_token_env`) creates a production deployment instead, with the custom domain set in the Cloudflare dashboard.
+- **Hub** (`hub/`): the stack is three containers on the Coolify app host `athr-rp-03` — the hub, the publisher and a read-only Docker socket proxy. The hub is published on the host's loopback only. The private view is internet-reachable only through the SSO-protected `hub.<domain>` resource that Pangolin (with Gerbil, on `athr-rp-01`) serves through the Pangolin CLI on the app host; `ingest.<domain>` is the separate endpoint for probes.
+- **Publisher** (`hub/publish.py`): on a schedule (hourly by default, 10 minutes at the least) it rebuilds the public page from a field allowlist, runs the publish gate (`scripts/verify_public.py`) on exactly the files it is about to push, and uploads it to Cloudflare Pages (Direct Upload), with the custom domain set in the Cloudflare dashboard. It stays off until `CLOUDFLARE_TOKEN` is set. The code also has a GitHub `gh-pages` driver, which the compose file does not wire.
 - **Alerts** (optional): the publisher pings [Uptimepage](https://uptimepage.dev) heartbeat monitors when publishing fails or a machine's probe stops reporting. The same service supplies the uptime monitors on the Services page.
 - **Page** (`web/`): framework-free static HTML. The private and public views are the same page with different data, inlined into one file.
 
@@ -72,12 +72,12 @@ The private view is not redacted and has no login of its own: the only way in fr
 | Step | Guide |
 |---|---|
 | Hub on a Coolify host, behind Pangolin | [`deploy/README.md`](deploy/README.md), [`docs/runbooks/deploy-hub.md`](docs/runbooks/deploy-hub.md) |
-| Pangolin site, newt connector and the two public resources | [`docs/runbooks/install-pangolin-newt.md`](docs/runbooks/install-pangolin-newt.md) |
+| Pangolin CLI site and the two public resources | [`docs/runbooks/install-pangolin.md`](docs/runbooks/install-pangolin.md) |
 | Probe and its schedule (today: `athr-rp-05`) | [`docs/runbooks/install-probe.md`](docs/runbooks/install-probe.md) |
 | Beszel agent for machine stats | [`docs/runbooks/install-beszel-agent.md`](docs/runbooks/install-beszel-agent.md) |
 | Public snapshot settings | [`docs/public.example.toml`](docs/public.example.toml) |
 | Cloudflare Pages Direct Upload | [`docs/runbooks/publish-cloudflare.md`](docs/runbooks/publish-cloudflare.md) |
-| Publisher (driver, token, repo, domain, schedule) | [`hub/publish.py`](hub/publish.py) (module docstring), [`deploy/compose.yaml`](deploy/compose.yaml) |
+| Publisher (driver, token, repo, domain, schedule) | [`hub/publish.py`](hub/publish.py) (module docstring), [`docker-compose.yaml`](docker-compose.yaml) |
 
 Requirements: Python 3.12 (standard library only), Docker Compose on the deploy host (Coolify), and a Pangolin instance with a public domain. GitHub, Beszel, Uptimepage and Gitea are optional data sources; Cloudflare Pages is an optional publisher target.
 

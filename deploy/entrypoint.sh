@@ -7,6 +7,7 @@
 # 2. With arguments, runs `python -m hub --config <config> <args>` and exits, so that
 #    `docker exec athrBOX athrBOX-entrypoint collect all` sees the same environment
 #    as the server. `check-secrets` prints which secret variables are set (no values).
+#    `publish` runs the publisher loop instead.
 # 3. Without arguments: runs `hub collect all` once at start and then every
 #    ATHRBOX_COLLECT_INTERVAL seconds in the background (`serve` only receives probe
 #    reports), and replaces itself with `hub serve`.
@@ -42,7 +43,45 @@ if [ -n "${ATHRBOX_SECRETS_DIR:-}" ] && [ -z "${SECRET_NAMES:-}" ]; then
   exit 1
 fi
 
-CONFIG="${ATHRBOX_CONFIG:-/etc/athrBOX/hub.toml}"
+# `publish` (the publisher service): write the config given as variables to files, then loop.
+if [ "${1:-}" = "publish" ]; then
+  d="${ATHRBOX_PUBLISH_DIR:?set ATHRBOX_PUBLISH_DIR}"
+  put() { [ -z "$2" ] || printf '%s\n' "$2" > "$d/$1"; }
+  umask 077
+  mkdir -p "$d"
+  put public.toml "${ATHRBOX_PUBLIC_TOML:-}"
+  put terms.json "${ATHRBOX_TERMS_JSON:-}"
+  put ping_publish "${ATHRBOX_PING_PUBLISH:-}"
+  put ping_probes "${ATHRBOX_PING_PROBES:-}"
+  shift
+  [ $# -gt 0 ] || set -- --loop
+  exec python -m hub.publish "$@"
+fi
+
+# Hub config: the file in ATHRBOX_CONFIG, or one generated from ATHRBOX_DOMAIN and friends.
+CONFIG="${ATHRBOX_CONFIG:-}"
+if [ -z "$CONFIG" ] && [ -n "${ATHRBOX_DOMAIN:-}" ]; then
+  case "$ATHRBOX_DOMAIN" in
+    *[!A-Za-z0-9.-]*) echo "ATHRBOX_DOMAIN must be a bare host name (no scheme, port or path)" >&2; exit 1 ;;
+  esac
+  zone="${ATHRBOX_TZ:-Asia/Dhaka}"
+  case "$zone" in
+    *[!A-Za-z0-9_/+-]*) echo "ATHRBOX_TZ must be a time zone name" >&2; exit 1 ;;
+  esac
+  CONFIG="${TMPDIR:-/tmp}/hub.toml"
+  # written aside and renamed: `docker exec` runs this again while the server is up
+  cat > "$CONFIG.$$" <<EOF
+db = "/data/hub.sqlite"
+host = "0.0.0.0"
+port = 8787
+tz = "$zone"
+${ATHRBOX_HUB_TOML:-}
+[serve]
+hosts = ["$ATHRBOX_DOMAIN", "athrBOX"]
+EOF
+  mv "$CONFIG.$$" "$CONFIG"
+fi
+CONFIG="${CONFIG:-/etc/athrBOX/hub.toml}"
 
 if [ "${1:-}" = "check-secrets" ]; then
   for n in ${SECRET_NAMES:-}; do echo "$n: set"; done
