@@ -13,16 +13,8 @@ _DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
 
 def _model_price(model):
-    """Provider-prefixed key first, then the bare model id (Claude/Codex/Gemini keys)."""
-    p = MODELS.get(model)
-    if p is not None:
-        return p
-    if isinstance(model, str) and "/" in model:
-        provider, bare = model.split("/", 1)
-        if provider == "alibaba-token-plan":
-            return None              # owner decision: these stay unpriced even if a bare id exists
-        return MODELS.get(bare.rsplit("/", 1)[-1])
-    return None
+    """Exact key only: a prefixed id with no matching entry must never fall back to a bare id."""
+    return MODELS.get(model)
 
 
 def _peak_applies(peak, ts):
@@ -32,7 +24,8 @@ def _peak_applies(peak, ts):
         if isinstance(ts, datetime):
             dt = ts
         elif isinstance(ts, str):
-            dt = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+            text = ts[:-1] + "+00:00" if ts.endswith(("Z", "z")) else ts
+            dt = datetime.fromisoformat(text)
         else:
             return False
         if dt.tzinfo is None:
