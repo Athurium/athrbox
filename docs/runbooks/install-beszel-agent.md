@@ -1,6 +1,6 @@
 # Install the Beszel agent
 
-The Beszel hub runs on **athr-rp-02** (SG). The AthuriumBox hub on athr-rp-03 reads it through a read-only account (`[beszel]` in the `ATHRBOX_HUB_TOML` variable) and keeps only systems named in `[beszel.map]`.
+The Beszel hub runs on **athr-rp-02** (SG). The AthuriumBox hub on athr-rp-03 reads it through a read-only account (the `BESZEL_URL`, `BESZEL_USER` and `BESZEL_PASSWORD` variables) and keeps only systems named in `[beszel.map]`.
 
 Install an agent on the machines whose CPU, memory and disk graphs you want on the page: rp-01, rp-02 itself, rp-03, rp-04m, rp-05 and rp-07D are the current hosts. **probe-only machines need no agent**: athr-rp-05 is the only probe today and may also run an agent, but the probe alone is enough for it to appear (without system stats). There is no off-LAN work machine in this setup any more, so the old "hub cannot reach the agent" decision does not apply.
 

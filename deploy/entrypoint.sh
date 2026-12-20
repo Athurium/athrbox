@@ -68,6 +68,16 @@ if [ -z "$CONFIG" ] && [ -n "${ATHRBOX_DOMAIN:-}" ]; then
   case "$zone" in
     *[!A-Za-z0-9_/+-]*) echo "ATHRBOX_TZ must be a time zone name" >&2; exit 1 ;;
   esac
+  # [beszel] from its own variables; [beszel.map] stays in ATHRBOX_HUB_TOML (TOML allows either order)
+  beszel=""
+  if [ -n "${BESZEL_URL:-}" ]; then
+    for v in "$BESZEL_URL" "${BESZEL_USER:-}"; do
+      case "$v" in
+        ''|*[!A-Za-z0-9.:/@_+-]*) echo "BESZEL_URL needs BESZEL_USER; both: letters, digits and . : / @ _ + - only" >&2; exit 1 ;;
+      esac
+    done
+    beszel=$(printf '[beszel]\nurl = "%s"\nuser = "%s"\npassword_env = "BESZEL_PASSWORD"' "$BESZEL_URL" "$BESZEL_USER")
+  fi
   CONFIG="${TMPDIR:-/tmp}/hub.toml"
   # written aside and renamed: `docker exec` runs this again while the server is up
   cat > "$CONFIG.$$" <<EOF
@@ -76,6 +86,7 @@ host = "0.0.0.0"
 port = 8787
 tz = "$zone"
 ${ATHRBOX_HUB_TOML:-}
+$beszel
 [serve]
 hosts = ["$ATHRBOX_DOMAIN", "athrBOX"]
 EOF

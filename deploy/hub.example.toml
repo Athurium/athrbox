@@ -24,10 +24,7 @@ color = "blue"
 # user = "<GITEA_USER>"
 # token_env = "GITEA_MAIN_TOKEN"
 
-[beszel]
-url = "<BESZEL_URL>"
-user = "<BESZEL_READONLY_USER>"
-password_env = "BESZEL_PASSWORD"
+# [beszel] comes from the BESZEL_URL / BESZEL_USER variables; only the map goes here.
 [beszel.map]                  # Beszel system name -> machine code; unmapped systems are dropped
 "<BESZEL_SYSTEM_NAME>" = "rp05"
 
