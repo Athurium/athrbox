@@ -74,7 +74,25 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 FIELDS = json.loads((ROOT / "schema" / "public_fields.json").read_text(encoding="utf-8"))["paths"]
-MODELS = {k.rsplit("/", 1)[-1] for k in json.loads((ROOT / "probe" / "pricing.json").read_text(encoding="utf-8"))["models"]}
+MODEL_ID = re.compile(r"[a-z0-9][a-z0-9.\-:]{0,60}")
+
+
+def _pricing_models(keys):
+    out = set()
+    for key in keys:
+        if not isinstance(key, str):
+            continue
+        if "/" in key:
+            parts = key.split("/")
+            if len(parts) != 2 or not parts[0]:
+                continue
+            key = parts[1]
+        if MODEL_ID.fullmatch(key):
+            out.add(key)
+    return out
+
+
+MODELS = _pricing_models(json.loads((ROOT / "probe" / "pricing.json").read_text(encoding="utf-8"))["models"])
 MASK = {"masked": True}
 MASK_PRIVATE = {"masked": True, "group": "private"}
 GROUP_FIELDS = ("today.byProject[].project", "usageDays[].byProject[].project")     # where the merged private row may stand

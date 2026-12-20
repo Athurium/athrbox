@@ -387,6 +387,12 @@ class ExportTest(unittest.TestCase):
 
     def test_prefixed_pricing_keys_allowlist_bare_model_names(self):
         self.assertEqual(ex.MODELS, vp.MODELS)
+        synthetic = ["foo/", "a/b/c", "opencode-go/Bad Name", "opencode-go/x@y"]
+        self.assertEqual(ex._pricing_models(synthetic), set())
+        self.assertEqual(vp._pricing_models(synthetic), set())
+        valid = ["opencode-go/glm-5.3", "claude-opus-5-5:fast", *synthetic]
+        self.assertEqual(ex._pricing_models(valid), {"glm-5.3", "claude-opus-5-5:fast"})
+        self.assertEqual(vp._pricing_models(valid), {"glm-5.3", "claude-opus-5-5:fast"})
         for name in ("glm-5.3", "deepseek-v4.1-flash", "muse-ember-1.1-free"):
             self.assertIn(name, ex.MODELS)
             self.assertIn(name, vp.MODELS)
