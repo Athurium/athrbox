@@ -209,23 +209,23 @@ class PublishTest(unittest.TestCase):
                 self.run_once(dict(self.env, ATHRBOX_PUBLISH_BRANCH=branch))
         self.assertEqual(self.gh.writes, [])
 
-    def test_logs_never_carry_the_token_or_the_kuma_url(self):
+    def test_logs_never_carry_the_token_or_the_ping_url(self):
         import contextlib
         import io
         d = Path(self.tmp.name)
         (d / "token").write_text("fake-token-SECRET123\n")
-        (d / "kuma_push").write_text("not a url with secret-push-token\n")
+        (d / "ping_publish").write_text("not a url with secret-push-token\n")
         err = io.StringIO()
         with contextlib.redirect_stderr(err), contextlib.redirect_stdout(err):
             rc_ok = publish.main([], env=dict(self.env), api=self.base)
-            (d / "kuma_push").write_text("http://127.0.0.1:1/push/secret-push-token\n")     # refused port
+            (d / "ping_publish").write_text("http://127.0.0.1:1/push/secret-push-token\n")     # refused port
             rc_bad = publish.main([], env=dict(self.env, ATHRBOX_PUBLISH_BRANCH="develop"), api=self.base)
         out = err.getvalue()
         self.assertEqual((rc_ok, rc_bad), (0, 1), out)
         for secret in ("SECRET123", "secret-push-token"):
             self.assertNotIn(secret, out)
-        self.assertIn("kuma_push is not a valid", out)
-        self.assertIn("kuma push failed", out)
+        self.assertIn("ping_publish is not a valid", out)
+        self.assertIn("ping publish failed", out)
 
     def test_refuses_code_branches_and_missing_settings(self):
         for branch in ("main", "master"):
@@ -259,13 +259,13 @@ def _page(*machines):
 
 
 class ProbeStaleTest(unittest.TestCase):
-    """C9: kuma_probes reports machines that are up but whose probe stopped. Fabricated pages, no network."""
-    URL = "https://kuma.example.org/api/push/probe-secret-token"
+    """C9: ping_probes reports machines that are up but whose probe stopped. Fabricated pages, no network."""
+    URL = "https://ping.example.org/ping/probe-secret-token"
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.d = Path(self.tmp.name)
-        (self.d / "kuma_probes").write_text(self.URL + "\n")
+        (self.d / "ping_probes").write_text(self.URL + "\n")
         self.env = {"ATHRBOX_PUBLISH_DIR": str(self.d)}
 
     def tearDown(self):
@@ -273,17 +273,12 @@ class ProbeStaleTest(unittest.TestCase):
 
     def push(self, page, env=None):
         """Run check_probes with the page; returns the list of (status, msg) pushed."""
-        from urllib.parse import parse_qs, urlsplit
         calls = []
         with mock.patch.object(publish, "fetch_private", return_value=page), \
-                mock.patch.object(publish.urllib.request, "urlopen", side_effect=lambda u, **k: calls.append(u) or mock.MagicMock()):
+                mock.patch.object(publish.urllib.request, "urlopen", side_effect=lambda r, **k: calls.append(r) or mock.MagicMock()):
             publish.check_probes(env or self.env)
-        out = []
-        for u in calls:
-            self.assertTrue(u.startswith(self.URL + "?"))
-            q = parse_qs(urlsplit(u).query)
-            out.append((q["status"][0], q["msg"][0]))
-        return out
+        self.assertTrue(all(r.full_url in (self.URL, self.URL + "/fail") for r in calls))
+        return [("down" if r.full_url.endswith("/fail") else "up", r.data.decode()) for r in calls]
 
     def test_stale_and_online_is_down_with_counts_only(self):
         got = self.push(_page((True, _ago(3600)), (True, _ago(60)), (True, None)))
@@ -313,16 +308,24 @@ class ProbeStaleTest(unittest.TestCase):
     def test_missing_empty_or_invalid_file_sends_nothing(self):
         import contextlib
         import io
-        (self.d / "kuma_probes").unlink()
+        (self.d / "ping_probes").unlink()
         self.assertEqual(self.push(_page((True, _ago(3600)))), [])
-        (self.d / "kuma_probes").write_text("\n")
+        (self.d / "ping_probes").write_text("\n")
         self.assertEqual(self.push(_page((True, _ago(3600)))), [])
-        (self.d / "kuma_probes").write_text("ftp://x/probe-secret-token\n")
+        (self.d / "ping_probes").write_text("ftp://x/probe-secret-token\n")
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
             self.assertEqual(self.push(_page((True, _ago(3600)))), [])
-        self.assertIn("kuma_probes is not a valid", err.getvalue())
+        self.assertIn("ping_probes is not a valid", err.getvalue())
         self.assertNotIn("probe-secret-token", err.getvalue())
+
+    def test_url_with_a_query_is_refused(self):
+        """A Kuma-style URL would turn /fail into part of the query, so a failure would count as success."""
+        import contextlib
+        import io
+        (self.d / "ping_probes").write_text(self.URL + "?status=up\n")
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(self.push(_page((True, _ago(3600)))), [])
 
     def test_fetch_failure_pushes_nothing(self):
         calls = []
@@ -334,7 +337,7 @@ class ProbeStaleTest(unittest.TestCase):
     def test_runs_when_publishing_is_disabled_and_never_logs_the_url(self):
         import contextlib
         import io
-        (self.d / "kuma_push").write_text("https://kuma.example.org/api/push/publish-secret-token\n")
+        (self.d / "ping_publish").write_text("https://ping.example.org/ping/publish-secret-token\n")
         calls, out = [], io.StringIO()
         page = _page((True, _ago(3600)))
         with mock.patch.object(publish, "fetch_private", return_value=page), \
@@ -343,16 +346,16 @@ class ProbeStaleTest(unittest.TestCase):
             rc = publish.main([], env=self.env)                                          # no token: disabled
         self.assertEqual(rc, 0)
         self.assertIn("publish: disabled", out.getvalue())
-        self.assertEqual(len(calls), 1)                                                  # kuma_probes only
-        self.assertTrue(calls[0].startswith(self.URL))
-        self.assertIn("stale+probes%3A+1+of+1", calls[0])
+        self.assertEqual(len(calls), 1)                                                  # ping_probes only
+        self.assertEqual(calls[0].full_url, self.URL + "/fail")
+        self.assertEqual(calls[0].data, b"stale probes: 1 of 1")
 
         calls.clear()
         with mock.patch.object(publish, "fetch_private", return_value=page), \
                 mock.patch.object(publish.urllib.request, "urlopen", side_effect=OSError(self.URL)), \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
             publish.main([], env=dict(self.env, ATHRBOX_PUBLISH_PROBESTALE="x"))
-        self.assertIn("kuma probes failed", out.getvalue())
+        self.assertIn("ping probes failed", out.getvalue())
         for secret in ("probe-secret-token", "publish-secret-token"):
             self.assertNotIn(secret, out.getvalue())
 
@@ -367,7 +370,7 @@ class ProbeStaleTest(unittest.TestCase):
             rc = publish.main([], env=self.env)
         self.assertEqual(rc, 1)
         self.assertEqual(len(calls), 1)
-        self.assertIn("probes+ok+%281%29", calls[0])
+        self.assertEqual(calls[0].data, b"probes ok (1)")
 
     def test_hub_timestamp_format_and_boundary(self):
         from datetime import datetime, timedelta
@@ -404,8 +407,8 @@ class ProbeStaleTest(unittest.TestCase):
     def test_non_utf8_url_file_is_ignored(self):
         import contextlib
         import io
-        (self.d / "kuma_probes").write_bytes(b"https://kuma.example.org/\xff\xfe\n")
-        (self.d / "kuma_push").write_bytes(b"\xff\xfe\n")
+        (self.d / "ping_probes").write_bytes(b"https://ping.example.org/\xff\xfe\n")
+        (self.d / "ping_publish").write_bytes(b"\xff\xfe\n")
         calls = []
         with mock.patch.object(publish, "run_once", side_effect=publish.PublishError("x")), \
                 mock.patch.object(publish, "fetch_private", return_value=_page((True, _ago(3600)))), \

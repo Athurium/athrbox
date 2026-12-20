@@ -22,7 +22,7 @@ a full private view that is internet-reachable behind Pangolin SSO, and a saniti
 | **Agent runtimes** | CLI versions, running processes, active sessions per machine, for Claude Code, Codex, Antigravity and OpenCode | Probe |
 | **Code activity** | Contribution heatmap, commit log, weekday and hour-of-day rhythm | GitHub API, Gitea API, local `git log` |
 | **Machines** | CPU, memory, disk, uptime, online state, 24-hour history | [Beszel](https://beszel.dev) agents on every host, read through a read-only account |
-| **Services** | Containers and monitors, merged per service, with uptime | Uptime Kuma, Beszel, a read-only Docker API |
+| **Services** | Containers and monitors, merged per service, with uptime | Uptimepage, Beszel, a read-only Docker API |
 
 Five pages (Overview, Usage, Code, Machines, Services), each panel expandable, in English, 中文 and 日本語.
 
@@ -46,7 +46,7 @@ Screenshots are retaken with `scripts/screenshots.sh [base-url]` (default: the p
 ┌───────────────┐  HTTPS via Pangolin ┌────────────────────────────────────────────┐
 │ probe         │ ──────────────────► │ hub: /ingest → SQLite                       │
 │ aggregates    │  link + hub token   │      collectors: GitHub · Gitea · Beszel ·  │
-│ only, no text │                     │      Uptime Kuma · Docker                   │
+│ only, no text │                     │      Uptimepage · Docker                    │
 └───────────────┘                     │      private view ◄── Pangolin SSO          │
                                       │ publisher: export → redact → gate → push    │
                                       │ newt site connector · docker-socket-proxy   │
@@ -80,7 +80,7 @@ The private view is not redacted and has no login of its own: the only way in fr
 | Cloudflare Pages Direct Upload | [`docs/runbooks/publish-cloudflare.md`](docs/runbooks/publish-cloudflare.md) |
 | Publisher (driver, token, repo, domain, schedule) | [`hub/publish.py`](hub/publish.py) (module docstring), [`deploy/compose.yaml`](deploy/compose.yaml) |
 
-Requirements: Python 3.12 (standard library only), Docker Compose on the deploy host (Coolify), and a Pangolin instance with a public domain. GitHub, Gitea, Beszel and Uptime Kuma are optional data sources; Cloudflare Pages is an optional publisher target.
+Requirements: Python 3.12 (standard library only), Docker Compose on the deploy host (Coolify), and a Pangolin instance with a public domain. GitHub, Gitea, Beszel and Uptimepage are optional data sources; Cloudflare Pages is an optional publisher target.
 
 ```sh
 python3 -m probe --config ~/.athrBOX/probe.toml push       # on each computer, after install-probe.md

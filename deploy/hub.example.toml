@@ -62,10 +62,10 @@ password_env = "BESZEL_PASSWORD"
 "<BESZEL_SYSTEM_NAME_RP05>" = "rp05"    # dev box and probe, DE
 "<BESZEL_SYSTEM_NAME_RP07>" = "rp07"    # spare Coolify app host, IN
 
-[kuma]
-url = "http://<KUMA_HOST>:<KUMA_PORT>"      # Uptime Kuma, wherever the user runs it
-slug = "<KUMA_STATUS_PAGE_SLUG>"
+[uptimepage]                  # service monitors; delete the section if unused
+token_env = "UPTIMEPAGE_TOKEN"   # secrets/uptimepage_token: a key with scope targets:read only
 machine = "rp03"
+# org = "<ORG_SLUG>"          # only if the key is not bound to one organisation
 
 [docker]
 url = "http://docker-proxy:2375"

@@ -1,4 +1,4 @@
-"""Monitor collectors against fake Beszel / Kuma / Docker APIs (fabricated data)."""
+"""Monitor collectors against fake Beszel / Uptimepage / Docker APIs (fabricated data)."""
 import copy
 import json
 import os
@@ -22,10 +22,6 @@ BASE_ROUTES = {
         {"created": "2026-11-17 01:00:00.000Z", "stats": {"cpu": 12.5, "m": 16, "mu": 8, "d": 500, "du": 100}}],
         "totalPages": 1},
     "/api/collections/container_stats/records": {"items": [{"stats": [{"n": "web", "c": 1.5, "m": 256}]}]},
-    "/api/status-page/lan": {"publicGroupList": [{"monitorList": [
-        {"id": 7, "name": "site"}, {"id": 8, "name": "queue"}, {"id": 9, "name": "backup"}]}]},
-    "/api/status-page/heartbeat/lan": {"heartbeatList": {"7": [{"status": 1}, {"status": 0}], "8": [{"status": 2}],
-                                                         "9": [{"status": 3}]}, "uptimeList": {"7_24": 0.9876}},
     "/containers/json": [{"Names": ["/web"], "State": "running"}, {"Names": ["/loop"], "State": "restarting"},
                          {"Id": "0123456789abcdef", "State": "exited"}],
     "/redirect": None,
@@ -89,7 +85,6 @@ class MonitorsTest(unittest.TestCase):
         os.environ["FAKE_BESZEL_PW"] = "pw"
         self.cfg = {"beszel": {"url": self.url, "user": "u", "password_env": "FAKE_BESZEL_PW",
                                "map": {"home-box": "C", "vm-box": "V"}},
-                    "kuma": {"url": self.url, "slug": "lan", "machine": "V"},
                     "docker": {"url": self.url, "machine": "V"}}
 
     def tearDown(self):
@@ -104,7 +99,7 @@ class MonitorsTest(unittest.TestCase):
 
     def test_collect_all(self):
         out = monitors.collect(self.conn, self.cfg)
-        self.assertEqual(sorted(out), ["beszel", "docker", "kuma"])     # every source still registered
+        self.assertEqual(sorted(out), ["beszel", "docker", "uptimepage"])     # every source still registered
         self.assertEqual(out["beszel"]["unmapped"], 1)
         self.assertEqual(db.get(self.conn, "beszel.unmapped"), "1")
         self.assertEqual(sorted(r[0] for r in self.q("SELECT machine FROM machine_state")), ["C", "V"])
@@ -114,9 +109,6 @@ class MonitorsTest(unittest.TestCase):
                          [("C", "web", 256 * 1024 ** 2), ("V", "web", 256 * 1024 ** 2)])
         self.assertEqual(dict(self.q("SELECT name, status FROM container_state")),
                          {"web": "up", "loop": "down", "0123456789ab": "down"})
-        self.assertEqual(dict(self.q("SELECT name, status FROM monitors")),
-                         {"site": "down", "queue": "pending", "backup": "maintenance"})
-        self.assertEqual(self.q("SELECT uptime24 FROM monitors WHERE name='site'"), [(98.76,)])
         self.assertNotIn("unlisted-box", json.dumps(self.q("SELECT * FROM machine_state")))
         # the Beszel queries really filter what we expect
         stat_q = [q for p, q in Fake.seen if p == "/api/collections/system_stats/records"]
@@ -136,11 +128,10 @@ class MonitorsTest(unittest.TestCase):
 
     def test_disappeared_things_are_removed(self):
         monitors.collect(self.conn, self.cfg)
-        Fake.routes["/api/status-page/lan"] = {"publicGroupList": [{"monitorList": [{"id": 7, "name": "site"}]}]}
         Fake.routes["/containers/json"] = [{"Names": ["/web"], "State": "running"}]
         Fake.routes["/api/collections/systems/records"]["items"] = Fake.routes["/api/collections/systems/records"]["items"][:1]
         monitors.collect(self.conn, self.cfg)
-        self.assertEqual([r[0] for r in self.q("SELECT name FROM monitors")], ["site"])
+        self.assertEqual([r[0] for r in self.q("SELECT name FROM monitors")], [])   # none configured
         self.assertEqual([r[0] for r in self.q("SELECT name FROM container_state")], ["web"])
         self.assertEqual([r[0] for r in self.q("SELECT machine FROM machine_state")], ["C"])
 
@@ -153,6 +144,26 @@ class MonitorsTest(unittest.TestCase):
         self.assertNotIn("FAKE", json.dumps(out))                    # no credentials or env names in output
         self.assertEqual(len(self.q("SELECT * FROM machine_state")), 2)   # Beszel data kept, not half-written
         self.assertEqual([r[0] for r in self.q("SELECT name FROM container_state")], ["new"])  # Docker still ran
+
+    def test_uptimepage(self):
+        ids = [f"{n}0000000-0000-0000-0000-000000000000" for n in range(1, 6)]
+        item = lambda i, kind="http", on=True: {"id": ids[i], "name": f"m{i}", "enabled": on, "check": {"type": kind}}
+        Fake.routes["/api/v1/targets"] = {"items": [item(0), item(1), item(2, "heartbeat"), item(3, on=False),
+                                                    item(4)], "has_more": False}
+        for i, results in enumerate((["up"], ["error"], [], None, ["degraded"])):
+            if results is None:
+                continue
+            Fake.routes[f"/api/v1/targets/{ids[i]}/results"] = {"items": [{"status": s} for s in results]}
+            Fake.routes[f"/api/v1/targets/{ids[i]}/uptime"] = {"uptime_pct": None if not results else 99.927}
+        cfg = {"uptimepage": {"url": self.url, "token_env": "FAKE_BESZEL_PW", "machine": "V"}}
+        self.assertEqual(monitors.uptimepage(self.conn, cfg), {"monitors": 5})
+        got = [tuple(r)[1:] for r in self.q("SELECT * FROM monitors ORDER BY name")]
+        self.assertEqual(got, [("m0", "V", "up", 99.93), ("m1", "V", "down", 99.93), ("m2", "V", "pending", None),
+                               ("m3", "V", "paused", None), ("m4", "V", "unknown", 99.93)])
+        Fake.fail = {"/api/v1/targets"}                       # a failing run keeps the old rows
+        self.assertIn("error", monitors.collect(self.conn, cfg)["uptimepage"])
+        self.assertEqual(len(self.q("SELECT * FROM monitors")), 5)
+        self.assertEqual(monitors.uptimepage(self.conn, {}), {"skipped": "not configured"})
 
     def test_redirects_are_not_followed(self):
         with self.assertRaises(Exception):
