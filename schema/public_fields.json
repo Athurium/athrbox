@@ -4,7 +4,7 @@
   "schema": "const:athrBOX.page/1",
   "view": "const:public",
   "generatedAt": "iso",
-  "tz": "enum:Asia/Tokyo|UTC",
+  "tz": "enum:Asia/Dhaka|Asia/Tokyo|UTC",
   "pricingVersion": "date",
   "hidden[]": "enum:quota|activity|machines|services|runtimes|jobs|byProject",
 

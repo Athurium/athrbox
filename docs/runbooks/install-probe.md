@@ -2,7 +2,7 @@
 
 Machines: the probe runs on the dev box `athr-rp-05` (Linux) for now. The probe reads local Claude Code / Codex / Antigravity / OpenCode logs and git history, builds an aggregate report (numbers and opaque project ids, no prompts or code), and POSTs it to the hub through the Pangolin-exposed ingest resource.
 
-Prerequisites: the hub deployed on `athr-rp-03` ([deploy-hub.md](deploy-hub.md)) and its Pangolin resources live ([install-pangolin-newt.md](install-pangolin-newt.md)). Python 3.12 (standard library only; no `pip install`).
+Prerequisites: the hub deployed on `athr-rp-03` ([deploy-hub.md](deploy-hub.md)) and its Pangolin resources live ([install-pangolin.md](install-pangolin.md)). Python 3.12 (standard library only; no `pip install`).
 
 Which projects and repositories this machine reports is the user's call, project by project (private repositories included or not). **ASK THE USER FIRST** which directories go into `git_roots` and which agent log roots to read.
 
@@ -109,7 +109,7 @@ icacls "$HOME\.athrBOX\hub.token" /inheritance:r /grant:r "$($env:USERNAME):(R,W
 ```sh
 python3 -m probe --config ~/.athrBOX/probe.toml push
 ```
-Expect `pushed: {"ok": true, ...}`. `hub refused (401)` = wrong token or machine id mismatch; `hub refused (400)` mentions the cause (for example a machine code that differs from the one the token is bound to); `hub unreachable` or a Pangolin login page instead of JSON = site or resource problem, go back to [install-pangolin-newt.md](install-pangolin-newt.md).
+Expect `pushed: {"ok": true, ...}`. `hub refused (401)` = wrong token or machine id mismatch; `hub refused (400)` mentions the cause (for example a machine code that differs from the one the token is bound to); `hub unreachable` or a Pangolin login page instead of JSON = site or resource problem, go back to [install-pangolin.md](install-pangolin.md).
 
 Optional, macOS only: the Claude Code quota samples come from `scripts/statusline-tap.sh` wrapped around the statusline command and configured via `claude_quota_samples`. That edits `~/.claude/settings.json`: **ASK THE USER FIRST**, back the file up, and describe the rollback.
 

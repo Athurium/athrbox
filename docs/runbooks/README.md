@@ -20,7 +20,7 @@ Rules for every runbook:
 
 | Runbook | Hosts | Purpose |
 |---|---|---|
-| [install-pangolin-newt.md](install-pangolin-newt.md) | athr-rp-01, athr-rp-03 | Pangolin site + newt, and the two public resources (`hub.<domain>`, `ingest.<domain>`) |
+| [install-pangolin.md](install-pangolin.md) | athr-rp-01, athr-rp-03 | Pangolin CLI site and the two public resources (`hub.<domain>`, `ingest.<domain>`) |
 | [install-probe.md](install-probe.md) | athr-rp-05 | Probe, schedule, privacy hook |
 | [install-beszel-agent.md](install-beszel-agent.md) | any host with a Beszel agent (hub on athr-rp-02) | System status agent |
 | [deploy-hub.md](deploy-hub.md) | athr-rp-03 (via Coolify on athr-rp-04m) | Run the hub (points to `deploy/README.md`) |
@@ -30,11 +30,11 @@ Rules for every runbook:
 | # | Follow-up (from `docs/project/progress.json`, S13) | Handled in |
 |---|---|---|
 | 1 | Install the pre-commit privacy hook on every clone (`.git/hooks` is not versioned) | install-probe.md step 1 (also do it on every other clone) |
-| 2 | GitHub fine-grained read-only token (Gitea token only if you run Gitea) | deploy/README.md section 1 (what to create); deploy-hub.md step 2 (who hands them over) |
-| 3 | Gitea only: verify `/user/repos` includes organisation repositories | deploy-hub.md section 7 |
-| 4 | Start the deploy hub from a fresh database | deploy/README.md section 3; deploy-hub.md section 5 |
+| 2 | GitHub fine-grained read-only token (Gitea token only if you run Gitea) | deploy/README.md section 2 (what to create); deploy-hub.md secrets rule (who enters them) |
+| 3 | Gitea only: verify `/user/repos` includes organisation repositories | deploy-hub.md section 2 |
+| 4 | Start the deploy hub from a fresh database | deploy/README.md section 3 |
 | 5 | Beszel agents | install-beszel-agent.md |
-| 6 | Give the probe a path to the hub without a VPN client on the probe machine | install-pangolin-newt.md (ingest.<domain> + machine token) |
-| 7 | docker-socket-proxy for container run state | `deploy/compose.yaml` service `docker-proxy`; hub `[docker]` section in `deploy/hub.example.toml` |
+| 6 | Give the probe a path to the hub without a VPN client on the probe machine | install-pangolin.md (ingest.<domain> + machine token) |
+| 7 | docker-socket-proxy for container run state | `docker-compose.yaml` service `docker-proxy`; hub `[docker]` section in `deploy/hub.example.toml` |
 | 8 | Runbook for an agent on each machine, per-machine secrets handed over separately | this directory; secret handover rules above and in install-probe.md step 3 |
 | 9 | Off-LAN work machine direction (old B-machine question) | dropped: there is no off-LAN work machine; athr-rp-05 is the only probe and reaches the hub through `ingest.<domain>` |
