@@ -383,8 +383,10 @@ def _machines(conn, cfg, now_ts, iso, by_agent=None, warnings=None):
             _, cpu, mu, mt, du, dt = pts[-1]          # fallback: last 20-minute point (up to 20 min behind)
             system = {"cpuPct": cpu, "memUsed": mu, "memTotal": mt, "diskUsed": du, "diskTotal": dt, "uptimeSec": uptime}
         pct = lambda a, b: round(a / b * 100, 1) if a is not None and b else None
+        loc = o.get("location")
         out.append({
             "id": mid, "label": o.get("label") or label or mid, "role": o.get("role") or role, "os": o.get("os") or os_,
+            "location": loc if isinstance(loc, str) and 0 < len(loc) <= 32 else None,
             "icon": _pick(o, "icon", MACHINE_ICONS, default_icon(o.get("role") or role, o.get("os") or os_), mid, warnings if warnings is not None else []),
             "color": _pick(o, "color", MACHINE_COLORS, default_color(mid), mid, warnings if warnings is not None else []),
             "online": beszel_up or probe_up, "lastSeen": iso(max(seen)) if seen else None,
