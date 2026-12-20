@@ -4,7 +4,7 @@ Order of work and checks. Variables and Coolify settings are in [`deploy/README.
 
 **ASK THE USER FIRST** before touching a host, Coolify or Pangolin. The only published port is `127.0.0.1:8787`; if anything seems to need another port, stop and ask.
 
-**Secrets rule:** the user enters every token and password themselves. Agents check variable names, container status and `set` / `not set` — never print secret values.
+**Secrets rule:** the user enters every token and password themselves, and generates machine tokens themselves (redirecting to a private file outside the repository, or copying from their own screen in Coolify's terminal). An agent never runs `machine add`, never reads a token file, and never prints a secret value — agents check variable names, container status and `set` / `not set` only.
 
 ## 1. Deploy
 
@@ -51,7 +51,7 @@ Run on **athr-rp-03** (or in Coolify's terminal).
    ```sh
    docker exec athrBOX athrBOX-entrypoint collect all
    ```
-   Expect: no `"error"` in the output; unconfigured sources read `skipped`.
+   Expect: no `"error"` in the output. Unconfigured monitor collectors (`beszel`, `uptimepage`, `docker`) return `skipped`; unconfigured GitHub/Gitea print `{}` plus a `"no token"` warning on stderr.
 
 6. **Docker proxy allows listing only.**
    ```sh
@@ -67,8 +67,9 @@ With Gitea only: the user also verifies `GET /api/v1/user/repos?limit=50` lists 
 ## 3. Next
 
 1. Verify Pangolin resources ([install-pangolin.md](install-pangolin.md)).
-2. Register the probe machine (`deploy/README.md` section 4):
+2. **User only** — register the probe machine (`deploy/README.md` section 4), redirecting straight to a private file outside the repository (or copying from their own screen in Coolify's terminal; an agent never runs this or reads the token):
    ```sh
-   athrBOX-entrypoint machine add rp-05 --role dev --os linux
+   (umask 077; docker exec athrBOX athrBOX-entrypoint machine add rp-05 --role dev --os linux > ~/token-rp-05.txt)
    ```
+   Hand the token over via the hidden prompt ([install-probe.md](install-probe.md)), then delete `~/token-rp-05.txt`.
 3. Configure the probe on `athr-rp-05` ([install-probe.md](install-probe.md)).
