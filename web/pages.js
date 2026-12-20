@@ -72,7 +72,7 @@ function machineLine(m, i){
   const side = m.online ? (s && s.uptimeSec != null ? esc(t('mach.uptime', {d: F.dur(s.uptimeSec)})) : '') : esc(t('mach.offlineFor', {t: F.ago(m.lastSeen)}));
   return `<div class="mline${m.online ? '' : ' off'}">
     <div class="id"><div class="mh">${G.mc(m.id)}<b>${T(m.label)}</b></div>
-      <div class="bds">${bd(esc(t(m.online ? 'mach.online' : 'mach.offline')), m.online ? 'c-ok' : 'c-bad', true, '', m.online)}${m.os ? bd(G.OS(m.os), 'c-dim') : ''}${m.role ? bd(G.lbl('role.', m.role), 'c-vio') : ''}</div></div>
+      <div class="bds">${bd(esc(t(m.online ? 'mach.online' : 'mach.offline')), m.online ? 'c-ok' : 'c-bad', true, '', m.online)}${m.location ? bd(esc(m.location), 'c-dim') : ''}${m.os ? bd(G.OS(m.os), 'c-dim') : ''}${m.role ? bd(G.lbl('role.', m.role), 'c-vio') : ''}</div></div>
     ${met.length ? met.map(metricHtml).join('') : `<div class="nodata" style="grid-column:span 3">${esc(t('mach.noSystem'))}</div>`}
     <div class="spark" title="${esc(t('mach.cpu24'))}">${G.fit('sp-' + i, (w, el) => spark(m.history.map(h => h.cpuPct), w, +(el.dataset.k || 0)))}<span class="rp" title="${esc(t('mach.replayTip'))}" hidden>${esc(t('mach.replay'))}</span></div>
     <div class="side"><span>${side}</span><div class="bds" style="justify-content:flex-end">${probeBadge(m)}${ag ? ' ' + ag : ''}</div></div>
@@ -720,7 +720,7 @@ P.machines = params => {
     const s = m.system, f = machineFacts(m);
     const id = 'm-' + i;
     const head = `${G.mc(m.id, true)} ${T(m.label)}`;
-    const right = `<span class="bds">${bd(esc(t(m.online ? 'mach.online' : 'mach.offline')), m.online ? 'c-ok' : 'c-bad', true, '', m.online)}${m.os ? bd(G.OS(m.os), 'c-dim') : ''}${m.role ? bd(G.lbl('role.', m.role), 'c-vio') : ''}${probeBadge(m)}</span>`;
+    const right = `<span class="bds">${bd(esc(t(m.online ? 'mach.online' : 'mach.offline')), m.online ? 'c-ok' : 'c-bad', true, '', m.online)}${m.location ? bd(esc(m.location), 'c-dim') : ''}${m.os ? bd(G.OS(m.os), 'c-dim') : ''}${m.role ? bd(G.lbl('role.', m.role), 'c-vio') : ''}${probeBadge(m)}</span>`;
     const facts = [['mach.lastSeen', m.lastSeen ? `${esc(F.full(m.lastSeen))} <span class="rel">${esc(F.ago(m.lastSeen))}</span>` : dash],
       ['mach.probeLast', m.probeLastReport ? `${esc(F.full(m.probeLastReport))} <span class="rel">${esc(F.ago(m.probeLastReport))}</span>` : esc(t('mach.noProbe'))],
       ['mach.uptimeK', s && s.uptimeSec != null ? esc(F.dur(s.uptimeSec)) : dash]];

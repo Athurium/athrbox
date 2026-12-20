@@ -190,7 +190,7 @@ page = {
          "author": "hakupao", "nFiles": 0, "files": None},
     ],
     "machines": [
-        {"id": i, "label": label, "role": role, "os": os_, "icon": LOOK[i][0], "color": LOOK[i][1], "online": i != "D",
+        {"id": i, "label": label, "role": role, "os": os_, "location": "Home" if role == "dev" else None, "icon": LOOK[i][0], "color": LOOK[i][1], "online": i != "D",
          "lastSeen": iso(NOW - timedelta(minutes=2 if i != "D" else 600)),
          "probeLastReport": iso(NOW - timedelta(minutes=3)) if role in ("dev", "work") else None,
          "system": SYS[i],

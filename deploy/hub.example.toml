@@ -6,11 +6,12 @@
 # Gitea only: commit author addresses that count as yours. Must stay above the first [section].
 # author_emails = ["<AUTHOR_EMAIL>"]
 
-# Machines: optional per code. role / os / label for machines without a probe; icon and color for
-# the page (both public). icon: laptop | desktop | server | vm | nas | mini | cloud | pi;
+# Machines: optional per code. role / os / label for machines without a probe; location (private);
+# icon and color for the page (both public). icon: laptop | desktop | server | vm | nas | mini | cloud | pi;
 # color: blue | green | paper | violet | orange | cyan | yellow | red.
 [machines.rp05]
 label = "<PUBLIC_NAME>"
+location = "<LOCATION>"           # private view only: a badge next to os / role, never published
 icon = "laptop"
 color = "blue"
 
