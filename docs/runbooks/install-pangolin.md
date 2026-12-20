@@ -1,91 +1,101 @@
 # Pangolin access to the hub
 
-Goal: reach the hub from the internet without opening a port, through **Pangolin on athr-rp-01**:
+Goal: expose the hub through **Pangolin on athr-rp-01** without opening any port on **athr-rp-03**:
 
-- `hub.<domain>` — people, Protected by Platform SSO.
-- `ingest.<domain>` — probes. Every request must carry a Pangolin access token **and** the hub's per-machine Bearer token.
+- `hub.<domain>` — private dashboard for people, protected by Platform SSO.
+- `ingest.<domain>` — probe endpoint. Every request requires **both** a Pangolin Shareable Link token (`P-Access-Token-Id` + `P-Access-Token`) **and** the hub's per-machine Bearer token.
 
-The connector is the **Pangolin CLI running on the app host** (a system service, not part of the Compose file). The hub is published on that host's loopback only, so both resources use the site of that host, method `http`, hostname `localhost`, port `8787`. Keep Pangolin's default of forwarding the public Host header.
+The Pangolin site connector runs as a host service on **athr-rp-03** (not in `docker-compose.yaml`). Both resources point at `http://127.0.0.1:8787` (or `http://localhost:8787`) on `athr-rp-03`. Keep Pangolin's default of forwarding the public `Host` header.
 
-Everything here is an external change. **ASK THE USER FIRST**, and let the user handle the site credentials and the access token.
+Everything here is an external change: **ASK THE USER FIRST**, and the user handles site credentials and tokens.
 
-## 1. Site on the app host
+## 1. Site on `athr-rp-03`
 
-In the Pangolin dashboard create a site for the app host and follow its install instructions for the Pangolin CLI; run it as a service so it survives a reboot.
+In the Pangolin dashboard, create a site for `athr-rp-03` and install the Pangolin site connector CLI as a system service so it survives reboots.
 
-**Verify**: the site shows online in the dashboard.
+**Verify**: the site shows online in the Pangolin dashboard.
 
-Set `ATHRBOX_DOMAIN=hub.<domain>` on the deployment and redeploy.
+Set `ATHRBOX_DOMAIN=hub.<domain>` in Coolify (runtime-only) and restart `athrBOX`. Never set `ATHRBOX_DOMAIN` to `ingest.<domain>`.
 
 ## 2. Resource `hub.<domain>` — SSO for people (ASK THE USER FIRST)
 
-Public Resources → **Create Public Resource**:
+Create a public HTTP resource:
 
 | Field | Value |
 |---|---|
-| Site | the app host's site from step 1 |
-| Name | `hub` (anything readable) |
+| Site | `athr-rp-03` site from step 1 |
+| Name | `hub` |
 | Protocol | HTTP |
 | Full domain | `hub.<domain>` |
 | Target method | `http` |
 | Target hostname | `localhost` |
 | Target port | `8787` |
 
-Authentication: **Protected** — Platform SSO (Pangolin users/roles, or the platform OIDC provider). Grant only the users/roles that may see the private page. Do not add a password or pincode as a substitute for SSO; the point is that only the user's identity provider can open it.
+Authentication: **Protected** (Platform SSO). Grant access only to the users/roles allowed to view the private dashboard.
 
-`ATHRBOX_DOMAIN` is `hub.<domain>`. Never set it to `ingest.<domain>`.
+**Verify** (from outside the host):
 
-**Verify** (from a machine outside the app host's network):
-
-```sh
-curl -s -o /dev/null -w '%{http_code}\n' https://hub.<domain>/healthz     # expect: 200 through the Pangolin session/auth layer
-```
-
-In a browser, `https://hub.<domain>/` asks for the platform login and then shows the page. `https://hub.<domain>/page.json` without a session must not return the JSON.
+- In a browser, `https://hub.<domain>/` requires SSO login and then renders the dashboard.
+- Without a session, `https://hub.<domain>/page.json` must not return the JSON.
 
 ## 3. Resource `ingest.<domain>` — probes (ASK THE USER FIRST)
 
 Same site, second public HTTP resource:
 
-**WARN — no custom Host header on this resource.** The hub always answers `localhost` and `127.0.0.1`, so a rewritten Host would serve the private view on the unprotected name.
-
 | Field | Value |
 |---|---|
+| Site | `athr-rp-03` site from step 1 |
+| Name | `ingest` |
 | Protocol | HTTP |
 | Full domain | `ingest.<domain>` |
 | Target method | `http` |
-| Target hostname | `localhost` |
+| Target hostname | `127.0.0.1` |
 | Target port | `8787` |
 
-Authentication: **keep it on** (leave Platform SSO enabled) and create a **Shareable Link** access token for the resource. Do not turn authentication off: Pangolin's documentation does not say a token is checked on an open resource. The probe passes the login with these two headers:
+Authentication: **ON** (do not disable). Without the token, requests get `401`.
 
-- `P-Access-Token-Id: <token id>`
-- `P-Access-Token: <token>`
+Create a **Shareable Link** for this resource:
 
-This is on top of the hub's own `Authorization: Bearer <machine token>`; both layers are required. A request that passes Pangolin but has no machine token still gets 401 `{"error": "bad token"}` from the hub.
+1. Resource: the `ingest` resource.
+2. Redirect path: **empty**.
+3. User: optional.
+4. Expiration: **Never expire**.
+5. **Persist session after first use: OFF**.
+6. **Before closing the create dialog**, expand **"Token usage"** and copy the **token ID**. The link URL `https://<pangolin-host>/s/<token>` contains **only the token**, not the ID. Both are required (`P-Access-Token-Id` and `P-Access-Token`; Pangolin's `server/routers/badger/verifySession.ts` requires both). If you closed the dialog without copying the ID, delete the link and create a new one.
 
-**WARN — do not use Pangolin Basic Header Auth on this resource.** It rewrites the `Authorization` header, which is exactly where the hub's Bearer machine token lives; every probe would then be rejected with 401. Use the Shareable Link token headers instead.
+Rules for this resource:
 
-Optional: **Block Access** rules for `/page.json` and `/healthz`. The hub already refuses the page on this hostname (421).
+- **Do not rewrite the `Host` header.** The hub always answers `localhost`, `127.0.0.1` and `::1`; rewriting `Host` would serve the private dashboard on `ingest.<domain>`.
+- **Never enable Pangolin Basic Header Auth on ingest.** It overwrites the `Authorization` header, where the hub's Bearer machine token lives, causing every probe push to fail with `401`.
+- **Access Rules:** leave empty. Optionally add **Always Deny** rules for `/page.json` and `/healthz` (the hub already returns `421` for `/` and `/page.json` on unknown hosts, but does not check `Host` on `/healthz`). **Never** add an **Always Allow** / bypass rule.
 
-**Verify** (with the share token exported as `PAN_ACCESS_TOKEN_ID` / `PAN_ACCESS_TOKEN`):
+**Verify** (with the ID and token exported in a temporary shell as `PAN_ACCESS_TOKEN_ID` and `PAN_ACCESS_TOKEN`):
 
 ```sh
-for p in / /page.json; do   # with the token
+# With no headers: expect 401 (never 200)
+curl -s -o /dev/null -w '%{http_code}\n' -X POST https://ingest.<domain>/ingest
+
+# With Pangolin headers only (no Bearer token):
+# UI paths -> 421 (or 403 if Always Deny is set for /page.json)
+for p in / /page.json; do
   curl -s -o /dev/null -w "$p %{http_code}\n" \
-    -H "P-Access-Token-Id: $PAN_ACCESS_TOKEN_ID" -H "P-Access-Token: $PAN_ACCESS_TOKEN" \
+    -H "P-Access-Token-Id: $PAN_ACCESS_TOKEN_ID" \
+    -H "P-Access-Token: $PAN_ACCESS_TOKEN" \
     "https://ingest.<domain>$p"
 done
-# expect: 421 for both — the hub refuses the UI paths on this hostname
-curl -s -o /dev/null -w '%{http_code}\n' https://ingest.<domain>/healthz
-# without the token headers: expect 401 or a login redirect, never 200
+
+# POST /ingest with Pangolin headers only -> 401 (hub rejects missing Bearer token)
+curl -s -o /dev/null -w '%{http_code}\n' -X POST \
+  -H "P-Access-Token-Id: $PAN_ACCESS_TOKEN_ID" \
+  -H "P-Access-Token: $PAN_ACCESS_TOKEN" \
+  https://ingest.<domain>/ingest
 ```
 
-Also run `curl -s -o /dev/null -w '%{http_code}\n' -X POST https://ingest.<domain>/ingest` with no headers: 401. A 200 on `/` or `/page.json` means `ATHRBOX_DOMAIN` is the ingest name or the resource rewrites the Host header: fix it before going on. A probe POST to `/ingest` with a real token and body `{}` answers 400; without the `Authorization` header, 401.
+If `/` or `/page.json` returns `200`, either `ATHRBOX_DOMAIN` is set to `ingest.<domain>` or the resource rewrites the `Host` header — fix it before continuing.
 
-## 4. Where the tokens live
+## 4. Token summary
 
-- The share token (`P-Access-Token-Id` + `P-Access-Token`) is created in the Pangolin dashboard and copied by the user into the probe's configuration. Pangolin shows it once; the user stores it where the probe reads it (see [`install-probe.md`](install-probe.md)). It is never committed.
-- The machine Bearer token is printed by `docker exec athrBOX athrBOX-entrypoint machine add <code> ...` on the app host and handed to the probe machine by the user (`deploy/README.md` section 3).
+- **Pangolin Shareable Link** (`P-Access-Token-Id` + `P-Access-Token`): stored as two lines in `~/.athrBOX/pangolin.tokens` (mode `600`) on the probe machine ([`install-probe.md`](install-probe.md)).
+- **Hub machine Bearer token**: generated by `athrBOX-entrypoint machine add <code> --role dev --os linux` inside `athrBOX` ([`deploy/README.md`](../../deploy/README.md) section 4) and stored in `~/.athrBOX/hub.token` (mode `600`).
 
-A probe needs **both**. Rotating the share token does not invalidate machine tokens, and removing a machine does not touch the Pangolin resource.
+Both are required on every push. Rotating one does not affect the other.
