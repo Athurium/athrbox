@@ -1,62 +1,74 @@
 # Deploy the hub and verify it
 
-Order of work and checks. Settings and variables are in [`deploy/README.md`](../../deploy/README.md).
+Order of work and checks. Variables and Coolify settings are in [`deploy/README.md`](../../deploy/README.md).
 
-**ASK THE USER FIRST** before touching a host, Coolify or Pangolin. The only published port is `127.0.0.1:8787`; if a step seems to need another one, stop and ask.
+**ASK THE USER FIRST** before touching a host, Coolify or Pangolin. The only published port is `127.0.0.1:8787`; if anything seems to need another port, stop and ask.
 
-**Secrets rule:** the user types every token and key themselves, and runs `machine add` with the output redirected to a private file. An agent does not read, receive or echo a secret value. Agents check names, container state and `set` / `not set`.
+**Secrets rule:** the user enters every token and password themselves. Agents check variable names, container status and `set` / `not set` — never print secret values.
 
-## 1. Set up and deploy
+## 1. Deploy
 
-1. Clone the repository where you edit it and install the privacy hook ([install-probe.md](install-probe.md) step 1).
-2. Create the Coolify application (`deploy/README.md` sections 1 and 2). Raw compose mode must be on.
-3. Deploy and watch the build and the start.
+1. In Coolify (on **athr-rp-04m**, targeting **athr-rp-03**), configure the application from [`deploy/README.md`](../../deploy/README.md) sections 1–2 with **Raw** compose mode **ON** and no Coolify domain.
+2. Make sure every variable is **runtime-only** (**Build time** unticked) and delete any auto-created **Preview Deployments** copy.
+3. Deploy (changing a runtime variable later needs only a restart, not a rebuild).
 
-## 2. Checklist
+## 2. Verification checklist
 
-Do not call the deploy done until all hold. Run on the app host.
+Run on **athr-rp-03** (or in Coolify's terminal).
 
 1. **Three containers, one loopback port.**
    ```sh
    docker ps --filter name=athrBOX --format '{{.Names}} {{.Status}} {{.Ports}}'
-   # expect: athrBOX healthy with 127.0.0.1:8787->8787/tcp; publisher up with no port; docker-proxy up, 2375/tcp only
    ```
-2. **The hub answers, and only to its own names.**
+   Expect: `athrBOX` healthy with `127.0.0.1:8787->8787/tcp`; `athrBOX-publisher` up with no port; `athrBOX-docker-proxy` up with `2375/tcp` only.
+
+2. **Hub answers, and rejects unknown `Host` headers.**
    ```sh
-   curl -s http://127.0.0.1:8787/healthz                                                        # {"ok": true}
-   curl -s -o /dev/null -w '%{http_code}\n' -H 'Host: evil.example' http://127.0.0.1:8787/page.json   # 421
+   curl -s http://127.0.0.1:8787/healthz
+   curl -s -o /dev/null -w '%{http_code}\n' -H 'Host: evil.example' http://127.0.0.1:8787/page.json
    ```
-3. **Each container has only its own secrets.** This prints variable names, never values (do not use `docker inspect` here: multiline values spill their contents).
+   Expect: `{"ok": true}`, then `421`.
+
+3. **Each container receives only its own variables.** Prints names only (do not use `docker inspect`: multiline values leak contents).
    ```sh
-   for c in athrBOX athrBOX-publisher; do echo "== $c"; docker exec $c python -c 'import os; print(*sorted(os.environ), sep="\n")'; done
-   # expect: no CLOUDFLARE_* or ATHRBOX_PING_* under athrBOX; under the publisher no *_PASSWORD and no *_TOKEN other than CLOUDFLARE_TOKEN
+   for c in athrBOX athrBOX-publisher; do
+     echo "== $c"
+     docker exec "$c" python -c 'import os; print(*sorted(os.environ), sep="\n")'
+   done
    ```
-   If both lists show everything, Raw mode is off.
-4. **Multiline values arrived intact.**
+   Expect: no `CLOUDFLARE_*` or `ATHRBOX_PING_*` in `athrBOX`; in `athrBOX-publisher`, no `*_PASSWORD` and no `*_TOKEN` except `CLOUDFLARE_TOKEN`. If both show everything, Raw mode is off.
+
+4. **Generated config and multiline values parse cleanly.**
    ```sh
    docker exec athrBOX python -c 'import tomllib; tomllib.load(open("/tmp/hub.toml","rb")); print("ok")'
-   # with the publisher configured, for public.toml and terms.json:
+   # If the publisher is configured:
    docker exec athrBOX-publisher sh -c 'printf %s "$ATHRBOX_PUBLIC_TOML" | python -m hub.publish --check-config public.toml'
    docker exec athrBOX-publisher sh -c 'printf %s "$ATHRBOX_TERMS_JSON" | python -m hub.publish --check-config terms.json'
-   # expect: ok
    ```
-5. **A collector run works.**
+   Expect: `ok` for each. If `athrBOX` crash-loops on `tomllib.TOMLDecodeError` for `beszel`, remove `[beszel]` from `ATHRBOX_HUB_TOML` — the entrypoint writes `[beszel]` when `BESZEL_URL` is set.
+
+5. **Collectors run cleanly.**
    ```sh
    docker exec athrBOX athrBOX-entrypoint collect all
-   # expect: no "error" in the output; an unconfigured source reads "skipped" or {}
    ```
-6. **Docker proxy lists only.**
+   Expect: no `"error"` in the output; unconfigured sources read `skipped`.
+
+6. **Docker proxy allows listing only.**
    ```sh
    docker exec athrBOX python -c "import urllib.request as u,urllib.error as e
    for p in ('/containers/json?all=1','/containers/x/json','/containers/x/logs','/info'):
        try: print(p, u.urlopen('http://docker-proxy:2375'+p, timeout=5).status)
        except e.HTTPError as x: print(p, x.code)"
-   # expect: 200, then 403, 403, 403
    ```
-   If the loop fails with an indentation error, the leading spaces from this page were copied: remove them.
+   Expect: `200`, then `403`, `403`, `403`.
 
-With Gitea only: also check that `GET /api/v1/user/repos?limit=50` lists an organisation repository you contribute to. The user runs it (it needs the token).
+With Gitea only: the user also verifies `GET /api/v1/user/repos?limit=50` lists any organisation repos they contribute to.
 
-## 3. After Pangolin is set up
+## 3. Next
 
-Run the checks in [install-pangolin.md](install-pangolin.md), then register the probe machines (`deploy/README.md` section 3).
+1. Verify Pangolin resources ([install-pangolin.md](install-pangolin.md)).
+2. Register the probe machine (`deploy/README.md` section 4):
+   ```sh
+   athrBOX-entrypoint machine add rp-05 --role dev --os linux
+   ```
+3. Configure the probe on `athr-rp-05` ([install-probe.md](install-probe.md)).
