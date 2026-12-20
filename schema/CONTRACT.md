@@ -169,7 +169,7 @@ The web page reads `window.GB`. The public snapshot inlines it into the HTML; th
     "files": [{"s": "M" | "A" | "R" | "D", "p"}] // optional: file paths, only on entries whose deduped source is github and whose repo is currently public; at most 50, nFiles is the true total
   }],
 
-  "machines": [{ … }],   // provisional: id, label: Text, role (may be null), os (may be null), icon (may be null), color (may be null), online, lastSeen, probeLastReport, system, history
+  "machines": [{ … }],   // provisional: id, label: Text, role (may be null), os (may be null), location (may be null; private view only), icon (may be null), color (may be null), online, lastSeen, probeLastReport, system, history
   "services": [{ … }],   // provisional: one service per row (the hub merges containers and monitors before export; they cannot be merged after masking); name: Text, kind (container|monitor|both), machine (may be null: a monitor with no machine configured), status (up|down|paused|pending|maintenance|unknown), uptimePct24h, cpuPct, memBytes
   "runtimes": [{ … }],   // provisional: machine, agent, version (may be null), processes, activeSessions, stale
   "jobs":     [{ … }],   // provisional: name: Text, machine, lastRun, lastSuccess, ok
@@ -200,6 +200,7 @@ The web page reads `window.GB`. The public snapshot inlines it into the HTML; th
   - `services`: containers (Beszel stats / Docker state) and Uptimepage monitors are merged by `(machine, equal normalized names)`; names that differ are specified via the hub config `[services.merge]` (monitor name → container name). A monitor with no machine configured is merged only when the matching container name is unique across all machines; otherwise it becomes its own row with `machine` set to `null`. A merged row uses the monitor name, and its status takes the worse of the two.
   - `runtimes[].stale`: that machine's probe has not reported for more than 15 minutes. `machines[].online`: Beszel reported online within 15 minutes, or the probe reported within 15 minutes.
   - `machines[].system` is either complete or `null`. The current value comes from Beszel's latest 1-minute record (within 15 minutes and with complete fields); when absent it falls back to the latest 20-minute point. `history` remains a 20-minute series. For a machine without a probe, `role` / `os` / `label` come from the hub config `[machines.<code>]`.
+  - `machines[].location` comes from the hub config `[machines.<code>] location = "…"` (free text, 1–32 characters; anything else is `null`). It is shown as a badge in the private view only: it is not in `public_fields.json`, so the public export drops it.
   - `machines[].icon` / `color` come from the hub config `[machines.<code>] icon = "…"`, `color = "…"`, and the public view carries them too (no privacy concern).
     - icon ∈ `laptop | desktop | server | vm | nas | mini | cloud | pi`; color ∈ `blue | green | paper | violet | orange | cyan | yellow | red`.
     - Defaults when unconfigured: icon by role and os (dev / work → laptop, non-macOS dev → desktop; deploy: macOS → mini, Linux → vm, other → server; gitea: macOS → nas, other → server; otherwise server); color is a fixed pick from the palette by code.

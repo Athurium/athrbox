@@ -21,3 +21,6 @@ __pycache__/
 node_modules/
 
 .DS_Store
+
+# compose env for a manual run
+.env

@@ -187,7 +187,7 @@ def docker(conn, cfg):
         name = ((c.get("Names") or [None])[0] or "").lstrip("/") or str(c.get("Id", ""))[:12] or "?"
         rows.append((d["machine"], name, DOCKER_STATE.get(c.get("State"), "unknown")))
     with conn:
-        conn.execute("DELETE FROM container_state WHERE machine=?", (d["machine"],))
+        conn.execute("DELETE FROM container_state")     # one [docker] source: a renamed machine leaves no rows behind
         conn.executemany("INSERT OR REPLACE INTO container_state VALUES(?,?,?)", rows)
     return {"containers": len(rows)}
 

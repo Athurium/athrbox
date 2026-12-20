@@ -24,7 +24,7 @@ Config (TOML, optional; defaults shown):
     author_emails = []                  # only commits by these authors are reported
     git_days = 60
     jobs = []                           # [{name, path, ok = "success regex"}]
-    hub_url = "https://ingest.<domain>"     # Pangolin ingest resource (install-pangolin-newt.md)
+    hub_url = "https://ingest.<domain>"     # Pangolin ingest resource (install-pangolin.md)
     hub_token_file = "~/.athrBOX/hub.token"
     pangolin_token_file = ""                # only when the hub is behind Pangolin: a private file with two
                                              # lines, access-token id then access token; sent as
