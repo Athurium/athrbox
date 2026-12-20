@@ -199,6 +199,20 @@ class DeployTest(unittest.TestCase):
             for bad in ({"BESZEL_USER": 'x"\n[serve]'}, {"BESZEL_USER": ""}):
                 r = subprocess.run(["sh", ep, "page"], env={**bz, **bad}, capture_output=True, text=True)
                 self.assertEqual(r.returncode, 1, bad)
+            # a [beszel] table in ATHRBOX_HUB_TOML would duplicate the generated one: fail clearly
+            for dup in ("[beszel]\nurl = \"https://old.example\"", "  [beszel] # old table"):
+                r = subprocess.run(["sh", ep, "page"],
+                                   env={**bz, "ATHRBOX_HUB_TOML": dup},
+                                   capture_output=True, text=True)
+                self.assertEqual(r.returncode, 1, dup)
+                self.assertEqual(len(r.stderr.strip().splitlines()), 1, r.stderr)
+                self.assertIn("ATHRBOX_HUB_TOML", r.stderr)
+                self.assertIn("[beszel]", r.stderr)
+            # without BESZEL_URL the old-style [beszel] table in ATHRBOX_HUB_TOML stays valid
+            old = {**env, "ATHRBOX_HUB_TOML": '[beszel]\nurl = "https://old.example"\nuser = "ro@example.com"'}
+            r = subprocess.run(["sh", ep, "page"], env=old, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(tomllib.loads(r.stdout)["beszel"]["url"], "https://old.example")
             for bad in ('x"]', "https://box.example", "box.example:8787"):
                 r = subprocess.run(["sh", ep, "page"], env={**env, "ATHRBOX_DOMAIN": bad},
                                    capture_output=True, text=True)
