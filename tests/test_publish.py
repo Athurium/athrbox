@@ -736,7 +736,7 @@ class CloudflarePublishTest(unittest.TestCase):
 
 class CheckConfigTest(unittest.TestCase):
 
-    """--check-config, as scripts/sync_publish.sh --apply runs it in the publisher container."""
+    """--check-config, as the deploy runbook runs it in the publisher container."""
     def run_check(self, name, data):
         import subprocess
         import sys

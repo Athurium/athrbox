@@ -138,7 +138,7 @@ function normalize(raw){
     activity: arr(g.activity).map(normCommit),
     machines: arr(g.machines).map(m => {
       const s = m.system && typeof m.system === 'object' ? m.system : null;
-      return {id: m.id == null ? '?' : String(m.id), label: text(m.label), role: str(m.role), os: str(m.os), online: m.online === true,
+      return {id: m.id == null ? '?' : String(m.id), label: text(m.label), role: str(m.role), os: str(m.os), location: str(m.location), online: m.online === true,
         /* own keys only: "constructor" or "toString" are not icons */
         icon: typeof m.icon === 'string' && Object.hasOwn(MICON, m.icon) ? m.icon : null,
         color: typeof m.color === 'string' && Object.hasOwn(MCOLOR, m.color) ? m.color : null,

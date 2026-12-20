@@ -1,0 +1,131 @@
+# AthuriumBox production stack: the hub, the public-snapshot publisher and a read-only Docker
+# socket proxy. Configured by environment variables only (.env.example lists them): set them in
+# Coolify's "Environment Variables", or in .env for a manual `docker compose up -d --build`.
+# No file on the host is needed; the only state is the athrBOX-data volume (back it up).
+#
+# In Coolify turn "Raw" compose mode ON: otherwise Coolify hands every variable to every service
+# (the publisher would get the collector tokens, the hub the Cloudflare token).
+#
+# The private view has no login of its own. The hub is published on the host's loopback only, for
+# an access layer on the same host (Pangolin CLI) to target http://127.0.0.1:8787.
+
+name: athrbox
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  athrBOX:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+    # Explicit and lower-case: Compose cannot derive an image name from the key `athrBOX`.
+    image: athrbox-hub:local
+    container_name: athrBOX
+    restart: unless-stopped
+    init: true
+    depends_on:
+      docker-proxy:
+        condition: service_started
+    # Loopback only. Never widen this to 0.0.0.0: the private view would be open to the network.
+    ports:
+      - "127.0.0.1:${ATHRBOX_PORT:-8787}:8787"
+    expose:
+      - "8787"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp"]
+    mem_limit: 512m
+    pids_limit: 200
+    logging: *logging
+    environment:
+      # The one public host name the private view answers to (no scheme, no port).
+      ATHRBOX_DOMAIN: "${ATHRBOX_DOMAIN:?}"
+      ATHRBOX_TZ: "${ATHRBOX_TZ:-Asia/Dhaka}"
+      # Optional collector config, TOML, multiline (deploy/hub.example.toml).
+      ATHRBOX_HUB_TOML: "${ATHRBOX_HUB_TOML:-}"
+      ATHRBOX_COLLECT_INTERVAL: "${ATHRBOX_COLLECT_INTERVAL:-300}"
+      # Beszel hub and its read-only account (PocketBase login e-mail); [beszel.map] goes in ATHRBOX_HUB_TOML.
+      BESZEL_URL: "${BESZEL_URL:-}"
+      BESZEL_USER: "${BESZEL_USER:-}"
+      # Tokens, all optional: a source without its token is skipped.
+      BESZEL_PASSWORD: "${BESZEL_PASSWORD:-}"
+      UPTIMEPAGE_TOKEN: "${UPTIMEPAGE_TOKEN:-}"
+      GITHUB_TOKEN: "${GITHUB_TOKEN:-}"
+      GITEA_MAIN_TOKEN: "${GITEA_MAIN_TOKEN:-}"
+    volumes:
+      # sqlite in WAL mode needs real file locks and fsync: a named volume, not a shared folder.
+      - athrBOX-data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8787/healthz', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  publisher:
+    # Public snapshot -> Cloudflare Pages: export, publish gate, upload. Off (logs "publish
+    # disabled") until CLOUDFLARE_TOKEN is set. Own uid, no access to the hub's data volume.
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+    image: athrbox-publisher:local
+    container_name: athrBOX-publisher
+    restart: unless-stopped
+    init: true
+    user: "10002:10002"
+    command: ["publish"]
+    depends_on:
+      athrBOX:
+        condition: service_healthy
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp"]
+    mem_limit: 256m
+    pids_limit: 100
+    logging: *logging
+    environment:
+      ATHRBOX_PUBLISH_DIR: /tmp/publish
+      ATHRBOX_PUBLISH_SOURCE: "http://athrBOX:8787/page.json"
+      ATHRBOX_PUBLISH_DRIVER: cloudflare
+      ATHRBOX_PUBLISH_ACCOUNT_ID: "${CLOUDFLARE_ACCOUNT_ID:-}"
+      ATHRBOX_PUBLISH_PROJECT: "${CLOUDFLARE_PAGES_PROJECT:-}"
+      ATHRBOX_PUBLISH_INTERVAL: "${ATHRBOX_PUBLISH_INTERVAL:-3600}"
+      CLOUDFLARE_TOKEN: "${CLOUDFLARE_TOKEN:-}"
+      # File contents, multiline: what may be published, and the words that must never be.
+      ATHRBOX_PUBLIC_TOML: "${ATHRBOX_PUBLIC_TOML:-}"
+      ATHRBOX_TERMS_JSON: "${ATHRBOX_TERMS_JSON:-}"
+      # Optional heartbeat ping URLs (secrets).
+      ATHRBOX_PING_PUBLISH: "${ATHRBOX_PING_PUBLISH:-}"
+      ATHRBOX_PING_PROBES: "${ATHRBOX_PING_PROBES:-}"
+
+  docker-proxy:
+    # Exact-path allowlist proxy: only GET /containers/json (optionally /vNN.NN/ prefixed) is
+    # forwarded; inspect, logs, exec, archive, export and every write method answer 403, and only
+    # the athrBOX container may connect.
+    image: wollomatic/socket-proxy:1.13.2@sha256:ff95d6ff6c27853005ef85eb8f4ab5923dc3d2f1e055f98fb6aeeaceec3fe848
+    container_name: athrBOX-docker-proxy
+    restart: unless-stopped
+    user: "65534:${DOCKER_GID:?}"              # nobody, plus the group that owns the Docker socket
+    command:
+      - "-loglevel=info"
+      - "-listenip=0.0.0.0"
+      - "-allowfrom=athrBOX"
+      - "-allowGET=^(/v[0-9.]+)?/containers/json$$"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 64m
+    pids_limit: 50
+    logging: *logging
+
+volumes:
+  athrBOX-data:
+    name: athrbox_athrBOX-data       # fixed: Coolify's project name must not rename the database volume

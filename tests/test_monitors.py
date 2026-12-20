@@ -135,6 +135,12 @@ class MonitorsTest(unittest.TestCase):
         self.assertEqual([r[0] for r in self.q("SELECT name FROM container_state")], ["web"])
         self.assertEqual([r[0] for r in self.q("SELECT machine FROM machine_state")], ["C"])
 
+    def test_renamed_docker_machine_leaves_no_rows_behind(self):
+        monitors.collect(self.conn, self.cfg)
+        self.cfg["docker"]["machine"] = "D"
+        monitors.collect(self.conn, self.cfg)
+        self.assertEqual({r[0] for r in self.q("SELECT machine FROM container_state")}, {"D"})
+
     def test_one_failing_source_keeps_its_old_data_and_does_not_stop_others(self):
         monitors.collect(self.conn, self.cfg)
         Fake.fail = {"/api/collections/system_stats/records"}

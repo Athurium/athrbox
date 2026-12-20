@@ -1,5 +1,5 @@
-"""HTTP server. Binds to 127.0.0.1 by default; on the deploy machine the reverse proxy (Pangolin /
-Newt) is the only way in (PLAN §2)."""
+"""HTTP server. Binds to 127.0.0.1 by default; on the deploy machine the reverse proxy (Pangolin)
+is the only way in (PLAN §2)."""
 import hashlib
 import hmac
 import json

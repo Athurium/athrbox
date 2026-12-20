@@ -81,6 +81,13 @@ class ExportTest(unittest.TestCase):
         with self.assertRaises(ex.ExportError):
             self.run_export(page)
 
+    def test_machine_location_stays_private(self):
+        page = copy.deepcopy(EXAMPLE)
+        page["machines"][0]["location"] = "Home"
+        pub, ctx = self.run_export(page)
+        self.assertNotIn("location", pub["machines"][0])
+        self.assertEqual(self.gate(pub, ctx), [])
+
     def test_machine_today_by_agent_is_numbers_only(self):
         # public since 2026-11-27 (owner): agent, requests, cost, sessions; nothing else a row might carry
         page = copy.deepcopy(EXAMPLE)

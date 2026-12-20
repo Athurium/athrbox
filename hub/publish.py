@@ -14,7 +14,7 @@ Any failure publishes nothing. Messages never carry private values or the token.
 Off by default: without a token it logs "publish disabled" and does nothing, so deploying the
 publisher container does not publish. The first publish is a deliberate step. The GitHub driver
 reads the publish-dir file `token`; the Cloudflare driver reads the environment variable named by
-`api_token_env` (default CLOUDFLARE_TOKEN, which the entrypoint fills from secrets/cloudflare_token).
+`api_token_env` (default CLOUDFLARE_TOKEN).
 
 Settings: ATHRBOX_PUBLISH_DIR (default /run/athrBOX-publish; never the hub's secrets) holds
 token, public.toml, terms.json, settings.toml [, ping_publish, ping_probes]. settings.toml has driver,
@@ -491,8 +491,8 @@ def check_probes(env):
 
 def check_config(name, text):
     """Would the code in this image accept `text` as public.toml / terms.json / settings.toml?
-    scripts/sync_publish.sh --apply asks the running publisher before it writes, because this code
-    refuses keys it does not know. settings.toml is checked for the selected driver (github or
+    Run it on a new public.toml / terms.json before deploying it (docs/runbooks/deploy-hub.md), because
+    this code refuses keys it does not know. settings.toml is checked for the selected driver (github or
     cloudflare). Returns one line without names or values (they can be private): "ok",
     "unknown keys: N" or "rejected"."""
     try:
