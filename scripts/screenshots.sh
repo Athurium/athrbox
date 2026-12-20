@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Take the five README screenshots (en, 1440x900) from an AthuriumBox page.
-# Usage: scripts/screenshots.sh [base-url] [out-dir]
-#   base-url  default https://status.itms.work (the public snapshot linked from the README)
+# Usage: scripts/screenshots.sh <base-url> [out-dir]
+#   base-url  a redacted public snapshot (the shots are committed: never the private view)
 #   out-dir   default docs/screenshots
 # Every shot loads the page with ?t=8, the page's own still frame (web/app.js FROZEN / G.STATIC): the
 # KPI numbers skip their roll and show final values, and the background art and sparks are drawn once
@@ -11,7 +11,7 @@
 # use the installed Chrome instead of a downloaded browser.
 set -euo pipefail
 
-base="${1:-https://status.itms.work}"
+base="${1:?usage: scripts/screenshots.sh <base-url> [out-dir]}"
 base="${base%/}"
 root="$(cd "$(dirname "$0")/.." && pwd)"
 out="${2:-$root/docs/screenshots}"

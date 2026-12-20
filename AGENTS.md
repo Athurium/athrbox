@@ -20,6 +20,8 @@ keep it private by default, and run the tests.
 | `design/` | Historical mockup/style exploration — leave as artifacts. |
 | `tests/` | 389 tests, stdlib `unittest`, includes `tests/redteam/` fixtures that assert the publish gate refuses bad snapshots. |
 
+Branches: `main` is released; changes reach `dev` through a pull request.
+
 ## Hard rules
 
 1. **Python 3.12, standard library only** — no third-party deps anywhere, including

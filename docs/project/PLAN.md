@@ -27,7 +27,7 @@ Each computer                            Coolify app host (no host ports publish
 ┌────────────────┐  HTTPS via Pangolin   ┌──────────────────────────────────────────┐
 │ probe (Python) │  ──────────────────►  │ AthuriumBox: /ingest → sqlite            │
 │ only, no text  │  link + hub token     │ collectors: GitHub / Gitea / Beszel /    │
-└────────────────┘                       │          Docker                          │
+└────────────────┘                       │          Uptimepage / Docker             │
                                          │ private view ◄── Pangolin SSO            │
                                          │ publisher: export → redact → gate → push │
                                          │ newt site connector · docker-socket-proxy│

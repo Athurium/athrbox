@@ -26,7 +26,7 @@ Everything below that changes a host, Coolify or Pangolin is an external change:
 
 ## How a deploy works
 
-The repository is connected to a Coolify application on **athr-rp-04m**; rp-03 is registered there as an app host. A push to `main` (or "Deploy" in the Coolify UI) makes Coolify clone the repository on rp-03, build the image from `deploy/Dockerfile` and start `deploy/compose.yaml`. There is no registry image, no CI secret and no workflow file: the previous Gitea-Actions pipeline was replaced by this.
+The repository is connected to a Coolify application on **athr-rp-04m**; rp-03 is registered there as an app host. A push to `main` (or "Deploy" in the Coolify UI) makes Coolify clone the repository on rp-03, build the image from `deploy/Dockerfile` and start `deploy/compose.yaml`. There is no registry image, no CI secret and no workflow file yet.
 
 Coolify application settings (the values that were validated against this compose file):
 
@@ -58,7 +58,7 @@ Layout of `/opt/athrBOX` (bind-mounted read-only into the containers; compose ne
 | `hub.toml` | copy of `deploy/hub.example.toml`, placeholders filled in; `[serve] hosts` holds `hub.<domain>` and the compose names `athrBOX` / `athrBOX:8787` | `root:10001` `0640` | hub |
 | `secrets/` | directory | `root:10001` `0750` | hub |
 | `secrets/github_token` | GitHub fine-grained read-only token (Contents/Metadata read, plus the profile contribution calendar) | `root:10001` `0640` | hub |
-| `secrets/gitea_main_token` | read-only Gitea token (`read:repository`, `read:user`) | `root:10001` `0640` | hub |
+| `secrets/uptimepage_token` | Uptimepage API key with scope `targets:read` only | `root:10001` `0640` | hub |
 | `secrets/beszel_password` | password of a read-only Beszel account (not an admin) | `root:10001` `0640` | hub |
 | `publish/` | directory | `root:10002` `0750` | publisher (uid 10002) |
 | `publish/token` | token for the public-snapshot git remote. Without it the publisher logs "publish disabled" and publishes nothing. | `root:10002` `0640` | publisher |
@@ -75,7 +75,7 @@ sudo install -d -o root -g 10001 -m 0750 /opt/athrBOX /opt/athrBOX/secrets
 sudo install -d -o root -g 10002 -m 0750 /opt/athrBOX/publish
 sudo install -o root -g 10001 -m 0640 deploy/hub.example.toml /opt/athrBOX/hub.toml   # then edit it
 sudo install -o root -g 10001 -m 0640 /dev/null /opt/athrBOX/secrets/github_token
-# repeat the last line for gitea_main_token and beszel_password
+# repeat the last line for beszel_password and uptimepage_token
 sudo install -o root -g 10002 -m 0640 /dev/null /opt/athrBOX/publish/token
 sudo install -o root -g root  -m 0600 /dev/null /opt/athrBOX/newt-config.secret
 ```

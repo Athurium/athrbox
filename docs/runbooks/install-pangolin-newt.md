@@ -19,7 +19,7 @@ In the Pangolin dashboard (rp-01, `fosrl/pangolin:1.28.3-ee`), **Sites → Creat
 - `secret` (`NEWT_SECRET`)
 - `endpoint` — the Pangolin dashboard URL, `https://pangolin.<domain>`
 
-The dashboard labels move between Pangolin releases; the check is that the block has all three values and mentions Newt (not only the Pangolin CLI).
+Newt is being phased out in favour of the Pangolin CLI. This stack still runs Newt, which takes the same three values; if the dialog shows only the CLI command, copy them from it. The dashboard labels move between Pangolin releases; the check is that you have all three.
 
 **Verify**: the new site appears in the Sites list, offline (it has no connector yet).
 
