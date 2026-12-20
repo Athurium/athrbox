@@ -72,6 +72,7 @@ def cmd_scan(conn, cfg, args):
         print("warning:", w, file=sys.stderr)
     if state.get_meta(conn, "pricing") != pricing.VERSION:
         logs.reprice(conn)
+        logs.invalidate_opencode_cache(conn)
         state.set_meta(conn, "pricing", pricing.VERSION)
         conn.commit()
     t0 = time.time()
