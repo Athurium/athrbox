@@ -39,7 +39,7 @@ Without Coolify: `cp .env.example .env`, fill it in, `docker compose up -d --bui
 | `BESZEL_PASSWORD`, `UPTIMEPAGE_TOKEN`, `GITHUB_TOKEN`, `GITEA_MAIN_TOKEN` | read-only tokens for the sources you configure |
 | `CLOUDFLARE_*`, `ATHRBOX_PUBLIC_TOML`, `ATHRBOX_TERMS_JSON` | public snapshot: [`publish-cloudflare.md`](../docs/runbooks/publish-cloudflare.md) |
 
-In Coolify mark `ATHRBOX_HUB_TOML`, `ATHRBOX_PUBLIC_TOML` and `ATHRBOX_TERMS_JSON` as **multiline**, and any value containing `$` as **literal**.
+In Coolify, turn **Build time off on every variable** (Coolify ticks it on the placeholders it creates): a build-time value is passed into the image build, where a token can end up in the image. Mark `ATHRBOX_HUB_TOML`, `ATHRBOX_PUBLIC_TOML` and `ATHRBOX_TERMS_JSON` as **multiline**, and any value containing `$` as **literal**.
 
 ## 3. Deploy and register machines
 
