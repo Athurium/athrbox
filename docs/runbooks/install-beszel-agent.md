@@ -1,44 +1,48 @@
 # Install the Beszel agent
 
-The Beszel hub runs on **athr-rp-02** (SG). The AthuriumBox hub on athr-rp-03 reads it through a read-only account (the `BESZEL_URL`, `BESZEL_USER` and `BESZEL_PASSWORD` variables) and keeps only systems named in `[beszel.map]`.
+The Beszel hub runs on **athr-rp-02** (SG). The AthuriumBox hub on **athr-rp-03** reads it with a read-only PocketBase account (`BESZEL_URL`, `BESZEL_USER`, `BESZEL_PASSWORD`) and keeps only systems listed in `[beszel.map]`.
 
-Install an agent on the machines whose CPU, memory and disk graphs you want on the page: rp-01, rp-02 itself, rp-03, rp-04m, rp-05 and rp-07D are the current hosts. **probe-only machines need no agent**: athr-rp-05 is the only probe today and may also run an agent, but the probe alone is enough for it to appear (without system stats). There is no off-LAN work machine in this setup any more, so the old "hub cannot reach the agent" decision does not apply.
+Agents dial the Beszel hub (outbound WebSocket) — do not open a raw Beszel port on `athr-rp-02`. If a host cannot reach `athr-rp-02` directly, expose the Beszel hub via Pangolin on `athr-rp-02`'s site and point the agent at that URL.
 
-Connection direction: agents dial the Beszel hub on rp-02 (WebSocket mode in current Beszel) instead of the hub reaching into each machine. That keeps working across providers without inbound firewall rules; when an agent is off rp-02's network, the Beszel hub can itself be exposed through Pangolin as a resource on rp-02's site — the agent then dials that public URL. Do not publish a raw Beszel port on rp-02.
+Everything here is an external change: **ASK THE USER FIRST**. Check current Beszel docs if the UI options differ between versions.
 
-Check the exact commands and options against the current Beszel documentation before running: the agent options and the connection modes have changed between releases. Everything here is an external change: **ASK THE USER FIRST**.
+## 1. Add the system in Beszel (ASK THE USER FIRST)
 
-## 1. Add the system in the Beszel hub (ASK THE USER FIRST)
+In the Beszel UI on `athr-rp-02`, choose **Add system**, enter the system name (for example `athr-rp-03 [MY]`), and copy the install command / key.
 
-In the Beszel hub UI on rp-02 (admin account, which is the user's), choose "Add system", enter a name, and copy the generated public key (and token if the version shows one). The name must equal the left-hand side of the matching `[beszel.map]` entry in the AthuriumBox `ATHRBOX_HUB_TOML`; the right-hand side is that machine's code.
+The Beszel system name must match the **exact** left-hand key in `[beszel.map]`.
 
-## 2. Install the agent
+## 2. Install the agent (Linux)
 
-Follow the "Add system" dialog of the user's Beszel version, which shows the exact command for this OS. Typical forms:
-
-- Linux: the one-line install script or a binary run as a systemd service; or a container (`henrygd/beszel-agent`) on a Docker host. This includes rp-01, rp-02, rp-03, rp-04m and rp-07D.
-- macOS / Windows: the app's installer or the binary run as a service, if one of those hosts is ever added.
-- The agent needs outbound access to the Beszel hub URL (rp-02, or its Pangolin FQDN).
+Run the command shown in the Beszel **Add system** dialog (systemd service or `henrygd/beszel-agent` container on Docker hosts). The agent needs outbound access to `<BESZEL_URL>`.
 
 **Verify**
-- Agent side: the service is running (`systemctl status beszel-agent` on Linux, `Get-Service *beszel*` on Windows) and connected.
-- Hub side: the system turns "up" in the Beszel UI within a minute and shows CPU, memory and disk.
 
-## 3. Map it for AthuriumBox
+- On the host: `systemctl status beszel-agent` (or `docker ps` for the container) is active/running.
+- In Beszel UI: the system shows **up** within a minute with CPU, memory and disk data.
 
-In the deployment's `ATHRBOX_HUB_TOML` (the user edits it in Coolify), make sure `[beszel.map]` contains `"<BESZEL_SYSTEM_NAME>" = "<MACHINE_CODE>"` for every system you want on the page. The code is an identifier the page uses (for example `rp03` for this hub host), not the hostname. Then redeploy.
+## 3. Grant read-only access and map it
+
+1. In Beszel (PocketBase) admin, ensure AthuriumBox has a dedicated **non-admin** read-only account (`BESZEL_USER` / `BESZEL_PASSWORD`).
+2. Add that account to the `users` field of the system's `systems` record. Without this, the hub cannot see the system at all (no warning is raised).
+3. In Coolify, edit `ATHRBOX_HUB_TOML` and add the entry under `[beszel.map]`. **Do not add `[beszel]` to `ATHRBOX_HUB_TOML`** — the entrypoint writes `[beszel]` from `BESZEL_URL` and `BESZEL_USER`, and a second `[beszel]` table causes a duplicate TOML error and crash-loop:
+   ```toml
+   [beszel.map]
+   "<BESZEL_SYSTEM_NAME>" = "rp-03"
+   ```
+   Use the machine codes (`pc-01`, `rp-01` … `rp-07`; no suffixes).
+4. Restart `athrBOX` (runtime variable change; no rebuild needed).
+
+Systems visible to the read-only account but omitted from `[beszel.map]` are dropped, and the page shows a `machine-config` warning with the count (expected when systems are intentionally excluded).
 
 **Verify**
+
 ```sh
 docker exec athrBOX athrBOX-entrypoint collect monitors
 ```
-Expect `beszel` in the output to report a systems count including this machine, with no `error`.
 
-## New machine checklist
+Expect `beszel` to report `"systems"` including the new machine, with no `"error"`.
 
-Do these in order when a machine is added to Beszel later; skipping any step makes the hub drop the machine.
+## Renaming a machine code
 
-1. In the Beszel (PocketBase) admin, create a read-only (non-admin) account for AthuriumBox if there is none yet, and add it to the `users` field of the new system's `systems` record. Without this the hub never sees the system at all (no warning is possible).
-2. Add `"<BESZEL_SYSTEM_NAME>" = "<MACHINE_CODE>"` under `[beszel.map]` in `ATHRBOX_HUB_TOML` (the user edits it in Coolify). A system that the hub sees but that is not in the map is dropped, and the page shows a `machine-config` warning with a count.
-3. Redeploy.
-4. Check: `docker exec athrBOX athrBOX-entrypoint collect monitors` reports `unmapped` without this system, and the machine card shows current CPU, memory and disk values.
+Update the value in `[beszel.map]` (and any `[machines.<code>]`, `[docker]` or `[uptimepage]` reference) and restart `athrBOX`. Beszel replaces `machine_state`, `machine_stats` and `container_stats` on each successful collect run, so history follows the new code cleanly.
