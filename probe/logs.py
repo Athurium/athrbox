@@ -204,6 +204,7 @@ def _agy_model(gen):
         d = re.sub(r"\s*\(.*\)\s*$", "", d.decode("utf-8", "replace")) if d else ""
         m = re.sub(r"\s+", "-", d.strip().lower()) or None
     m = re.sub(r"-tiered-[a-z0-9]+$", "", _base_model(m)) if m else ""   # thinking-level variants share a price
+    m = re.sub(r"^(claude-.+)-(low|medium|high|xhigh|max)$", r"\1", m)   # so do Claude's effort levels
     # an undocumented format may move fields: never let arbitrary text leave the machine as a model id
     return m if _MODEL_ID.fullmatch(m) else "other"
 
