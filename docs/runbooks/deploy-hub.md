@@ -8,13 +8,13 @@ Order of work and checks. Variables and Coolify settings are in [`deploy/README.
 
 ## 1. Deploy
 
-1. In Coolify (on **athr-rp-04m**, targeting **athr-rp-03**), configure the application from [`deploy/README.md`](../../deploy/README.md) sections 1–2 with **Raw** compose mode **ON** and no Coolify domain.
+1. In Coolify (on **`<coolify-host>`**, targeting **`<app-host>`**), configure the application from [`deploy/README.md`](../../deploy/README.md) sections 1–2 with **Raw** compose mode **ON** and no Coolify domain.
 2. Make sure every variable is **runtime-only** (**Build time** unticked) and delete any auto-created **Preview Deployments** copy.
 3. Deploy (changing a runtime variable later needs only a restart, not a rebuild).
 
 ## 2. Verification checklist
 
-Run on **athr-rp-03** (or in Coolify's terminal).
+Run on **`<app-host>`** (or in Coolify's terminal).
 
 1. **Three containers, one loopback port.**
    ```sh
@@ -74,4 +74,4 @@ With Gitea only: the user also verifies `GET /api/v1/user/repos?limit=50` lists 
    (umask 077; docker exec athrBOX athrBOX-entrypoint machine add rp-05 --role dev --os linux > ~/token-rp-05.txt)
    ```
    Hand the token over via the hidden prompt ([install-probe.md](install-probe.md)), then delete `~/token-rp-05.txt`.
-3. Configure the probe on `athr-rp-05` ([install-probe.md](install-probe.md)).
+3. Configure the probe on `<probe-host>` ([install-probe.md](install-probe.md)).
