@@ -71,6 +71,10 @@ if [ -z "$CONFIG" ] && [ -n "${ATHRBOX_DOMAIN:-}" ]; then
   # [beszel] from its own variables; [beszel.map] stays in ATHRBOX_HUB_TOML (TOML allows either order)
   beszel=""
   if [ -n "${BESZEL_URL:-}" ]; then
+    if printf '%s\n' "${ATHRBOX_HUB_TOML:-}" | grep -Eq '^[[:space:]]*\[[[:space:]]*("beszel"|'\''beszel'\''|beszel)[[:space:]]*\][[:space:]]*(#.*)?$'; then
+      echo "remove the [beszel] table from ATHRBOX_HUB_TOML: BESZEL_URL / BESZEL_USER now provide it (keep [beszel.map])" >&2
+      exit 1
+    fi
     for v in "$BESZEL_URL" "${BESZEL_USER:-}"; do
       case "$v" in
         ''|*[!A-Za-z0-9.:/@_+-]*) echo "BESZEL_URL needs BESZEL_USER; both: letters, digits and . : / @ _ + - only" >&2; exit 1 ;;
