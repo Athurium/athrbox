@@ -275,6 +275,8 @@ def _main(argv):
     if gate.code_ok:                                          # A9b review L3: a count, never a name
         print(f"check_web_terms: {len(gate.code_ok)} private name(s) not searched inside web/ code, being words of web/ "
               "at HEAD (A9b)")
+    if gate.code_word:                                        # A9c review L2: a count, never a name
+        print(f"check_web_terms: {len(gate.code_word)} private name(s) matched as whole words only inside web/ code (A9c)")
     print(f"check_web_terms: {len(files)} file(s), " + (f"{total} hit(s): " + "; ".join(parts) if total else "clean"))
     return 1 if total else 0
 
