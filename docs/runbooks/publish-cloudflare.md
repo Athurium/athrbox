@@ -52,7 +52,7 @@ Check both multiline values before enabling `CLOUDFLARE_TOKEN` ([deploy-hub.md](
 
 ## 5. First publish and verification
 
-Run a one-shot publish on `athr-rp-03`:
+Run a one-shot publish on `<app-host>`:
 
 ```sh
 docker exec athrBOX-publisher python -m hub.publish
