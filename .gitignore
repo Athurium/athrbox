@@ -24,3 +24,11 @@ node_modules/
 
 # compose env for a manual run
 .env
+
+# Local-only documents (owner decision 2026-12-21): kept on the operator's machine, never published.
+/AGENTS.md
+/docs/project/
+/docs/reference/
+/docs/runbooks/
+/deploy/README.md
+/design/
