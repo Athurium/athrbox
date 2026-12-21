@@ -243,7 +243,7 @@ window.ATHRBOX_I18N = {
   "kind.container": "container",
   "kind.monitor": "monitor",
   "kind.both": "container+monitor",
-  "kindHint.container": "Container stats only (Beszel / Docker), no uptime monitor",
+  "kindHint.container": "Container",
   "kindHint.monitor": "Uptime monitor only, no matching container",
   "kindHint.both": "Container and monitor merged; status is the worse of the two",
   "kindHint.unknown": "Unknown source",
