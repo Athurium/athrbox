@@ -24,6 +24,6 @@ for pair in overview: usage:usage code:code machines:machines services:services;
   # shellcheck disable=SC2086
   $pw screenshot ${PW_ARGS:-} --viewport-size=1440,900 --lang=en-US \
     --wait-for-selector='#view .pn' --wait-for-timeout=1500 \
-    "$base/?lang=en&t=8#/$route" "$out/$name.png" >/dev/null
+    "$base/?t=8#/$route" "$out/$name.png" >/dev/null
   echo "$out/$name.png"
 done

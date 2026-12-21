@@ -16,10 +16,7 @@
   --mono:"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
   color-scheme:dark;
 }
-/* per-language text stacks, on any element with a lang (the page, and each option in the language menu) */
-:lang(zh){--sans:"PingFang SC","Hiragino Sans GB","Noto Sans SC","Microsoft YaHei","Helvetica Neue",system-ui,sans-serif}
-:lang(ja){--sans:"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic UI","Yu Gothic","Noto Sans JP","Meiryo",system-ui,sans-serif}
-:lang(en){--sans:"Helvetica Neue","Segoe UI",system-ui,"PingFang SC","Hiragino Sans",sans-serif}
+:root{--sans:"Helvetica Neue","Segoe UI",system-ui,"PingFang SC","Hiragino Sans",sans-serif}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html{background:var(--bg)}
@@ -45,29 +42,6 @@ button{font:inherit;color:inherit}
 .meta{display:flex;gap:var(--s2);align-items:center;font:12px var(--mono);color:var(--ink-3);flex-wrap:wrap;justify-content:flex-end}
 .chip{color:var(--bg);background:var(--sig-info);padding:2px var(--s2);font-weight:var(--fw-1);white-space:nowrap}
 .chip.line{background:none;color:var(--ink-3);border:1px solid var(--line);font-weight:var(--fw-2)}
-.lang{position:relative}
-.lang-btn{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 var(--s2);background:none;border:1px solid var(--line);
-  color:var(--ink-2);font:var(--fw-1) var(--fs-3) var(--mono);letter-spacing:.04em;cursor:pointer;white-space:nowrap}
-.lang-btn svg{color:var(--sig-info)}
-.lang-btn small{font:500 11px var(--sans);color:var(--ink-3);letter-spacing:0}
-.lang-btn small::before{content:"\00b7";margin-right:5px;color:var(--ink-3)}
-.lang-btn .caret{width:6px;height:6px;border-right:1.5px solid var(--ink-3);border-bottom:1.5px solid var(--ink-3);transform:translateY(-2px) rotate(45deg);transition:transform .15s}
-.lang-btn[aria-expanded="true"]{background:var(--panel);border-color:color-mix(in srgb,var(--sig-info) 50%,transparent)}
-.lang-btn[aria-expanded="true"] .caret{transform:translateY(1px) rotate(-135deg)}
-.lang-btn:hover{color:var(--ink-1);border-color:color-mix(in srgb,var(--ink-2) 35%,transparent)}
-.lang-btn:focus-visible,.lang-menu button:focus-visible{outline:1px solid var(--sig-info);outline-offset:-1px}
-.lang-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:90;min-width:268px;max-width:calc(100vw - 32px);padding:6px;
-  background:rgba(24,28,35,.97);border:1px solid var(--line);box-shadow:0 12px 32px rgba(0,0,0,.45);
-  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
-.lm-h{font:var(--fw-1) 10.5px var(--mono);letter-spacing:.12em;color:var(--ink-3);padding:var(--s1) var(--s2) 6px;text-transform:uppercase}
-.lang-menu button{display:grid;grid-template-columns:1fr auto 14px;align-items:center;gap:10px;width:100%;padding:7px var(--s2);
-  background:none;border:0;text-align:left;cursor:pointer;color:var(--ink-2)}
-.lang-menu button:hover,.lang-menu button:focus-visible{background:color-mix(in srgb,var(--ink-1) 6%,transparent)}
-.lang-menu .lm-n{font:500 var(--fs-2) var(--sans);white-space:nowrap}
-.lang-menu small{font:500 11px var(--mono);color:var(--ink-3);white-space:nowrap}
-.lang-menu [aria-checked="true"]{background:color-mix(in srgb,var(--sig-info) 12%,transparent)}
-.lang-menu [aria-checked="true"] .lm-n{color:var(--ink-1);font-weight:var(--fw-1)}
-.lang-menu [aria-checked="true"] .lm-c{width:5px;height:9px;border-right:1.5px solid var(--sig-ok);border-bottom:1.5px solid var(--sig-ok);transform:translate(3px,-1px) rotate(45deg)}
 @media (max-width:1060px){.top{grid-template-columns:auto 1fr}.nav{grid-column:1/-1;grid-row:2}}
 @media (max-width:640px){
   .top{gap:10px var(--s3);padding:14px 0 10px}

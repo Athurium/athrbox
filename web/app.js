@@ -10,81 +10,20 @@ G.STATIC = FROZEN !== null || REDUCE;
 const $ = G.$ = id => document.getElementById(id);
 
 /* ------------------------------------------------------------------ i18n */
-const DICT = window.ATHRBOX_I18N || {};
-const LANGS = ['zh', 'ja', 'en'], LOCALE = {zh: 'zh-CN', ja: 'ja-JP', en: 'en-US'};
+/* interface text is English only (web/i18n.js); a key missing from the dictionary shows as itself */
+const DICT = (window.ATHRBOX_I18N || {}).en || {};
 const missing = window.ATHRBOX_I18N_MISSING = new Set();
-function store(k, v){ try{ if(v === undefined) return localStorage.getItem(k); if(v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); }catch(e){ return null; } return null; }
-/* Language preference: 'auto' (default: follow the browser) or a fixed language. A fixed choice is
-   kept in localStorage; ?lang=zh|ja|en sets it, ?lang=auto clears it. */
-const PREFS = ['auto', 'zh', 'en', 'ja'];
-function browserLang(){
-  for(const l of (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || ''])){
-    const p = String(l).toLowerCase().slice(0, 2);
-    if(LANGS.includes(p)) return p;
-  }
-  return 'en';
-}
-function pickPref(){
-  const q = (Q.get('lang') || '').toLowerCase();
-  if(q === 'auto'){ store('gb.lang', null); return 'auto'; }
-  if(LANGS.includes(q)){ store('gb.lang', q); return q; }
-  const s = store('gb.lang');
-  return LANGS.includes(s) ? s : 'auto';
-}
-G.pref = pickPref();
-G.lang = G.pref === 'auto' ? browserLang() : G.pref;
 const t = G.t = (key, vars) => {
-  let s = (DICT[G.lang] || {})[key];
-  if(s === undefined){ missing.add(G.lang + ':' + key); s = (DICT.en || {})[key]; if(s === undefined) s = key; }
+  let s = DICT[key];
+  if(s === undefined){ missing.add(key); s = key; }
   if(vars) s = s.replace(/\{(\w+)\}/g, (m, k) => vars[k] === undefined ? m : vars[k]);
   return s;
 };
-G.has = key => (DICT[G.lang] || {})[key] !== undefined;
-/* the switcher: a trigger (globe, current choice, the language in effect when AUTO) and a menu */
-function langSwitcher(){
-  const open = !!($('lang-menu') && !$('lang-menu').hidden);
-  const cur = G.pref === 'auto' ? `<span>${esc(t('lang.auto'))}</span><small>${esc(t('lang.' + G.lang))}</small>` : `<span>${esc(t('lang.' + G.pref))}</span>`;
-  $('lang').innerHTML = `<button type="button" class="lang-btn" id="lang-btn" aria-haspopup="menu" aria-expanded="${open}" aria-controls="lang-menu" aria-label="${esc(t('lang.aria'))}">${G.uicon('globe', 14)}${cur}<i class="caret" aria-hidden="true"></i></button>
-    <div class="lang-menu" id="lang-menu" role="menu" aria-label="${esc(t('lang.aria'))}"${open ? '' : ' hidden'}><div class="lm-h" aria-hidden="true">${esc(t('lang.aria'))}</div>` +
-    PREFS.map(p => `<button type="button" role="menuitemradio" aria-checked="${p === G.pref}" data-lang="${p}" tabindex="-1"${p === 'auto' ? '' : ` lang="${LOCALE[p]}"`}><span class="lm-n">${esc(t('lang.name.' + p))}</span>` +
-      `<small>${esc(p === 'auto' ? t('lang.now', {l: t('lang.name.' + G.lang)}) : t('lang.' + p))}</small><i class="lm-c" aria-hidden="true"></i></button>`).join('') + `</div>`;
-}
+G.has = key => DICT[key] !== undefined;
 function applyStatic(){
-  document.documentElement.lang = LOCALE[G.lang];
   document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
   document.querySelectorAll('[data-i18n-aria]').forEach(el => { el.setAttribute('aria-label', t(el.dataset.i18nAria)); });
-  langSwitcher();
 }
-function langMenu(open, focus){
-  const m = $('lang-menu'), b = $('lang-btn'); if(!m || !b) return;
-  m.hidden = !open; b.setAttribute('aria-expanded', String(open));
-  if(open && focus){ const items = [...m.querySelectorAll('[data-lang]')]; (items.find(i => i.getAttribute('aria-checked') === 'true') || items[0]).focus(); }
-  if(!open && focus) b.focus();
-}
-G.setLang = pref => {
-  if(!PREFS.includes(pref)) return;
-  const before = G.lang;
-  G.pref = pref; G.lang = pref === 'auto' ? browserLang() : pref;
-  store('gb.lang', pref === 'auto' ? null : pref);
-  if(Q.has('lang')){ Q.set('lang', pref); history.replaceState(null, '', '?' + Q.toString() + location.hash); }
-  if(G.lang !== before){ makeFormatters(); applyStatic(); G.render(true); } else applyStatic();
-  langMenu(false, true);
-};
-document.addEventListener('click', e => {
-  const b = e.target.closest && e.target.closest('#lang-btn');
-  if(b){ langMenu($('lang-menu').hidden, false); return; }
-  if(!(e.target.closest && e.target.closest('#lang-menu'))) langMenu(false, false);
-}, true);
-document.addEventListener('keydown', e => {
-  const m = $('lang-menu'); if(!m) return;
-  if(e.key === 'Escape' && !m.hidden && (e.target.id === 'lang-btn' || m.contains(e.target))){ e.preventDefault(); langMenu(false, true); return; }
-  if(e.target.id === 'lang-btn' && (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); langMenu(true, true); return; }
-  if(m.hidden || !m.contains(e.target)) return;
-  const items = [...m.querySelectorAll('[data-lang]')], i = items.indexOf(e.target);
-  if(e.key === 'ArrowDown' || e.key === 'ArrowUp'){ e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus(); }
-  else if(e.key === 'Home' || e.key === 'End'){ e.preventDefault(); items[e.key === 'Home' ? 0 : items.length - 1].focus(); }
-  else if(e.key === 'Tab') langMenu(false, false);
-});
 
 /* ------------------------------------------------------------------ data */
 const num = v => typeof v === 'number' && isFinite(v) ? v : 0;
@@ -179,7 +118,7 @@ try{ if(D.tz){ new Intl.DateTimeFormat('en-US', {timeZone: D.tz}); TZ = D.tz; } 
 G.TZ = TZ;
 const F = G.F = {};
 function makeFormatters(){
-  const L = LOCALE[G.lang];
+  const L = 'en-US';
   const n0 = new Intl.NumberFormat(L, {maximumFractionDigits: 0});
   const n1 = new Intl.NumberFormat(L, {maximumFractionDigits: 1, minimumFractionDigits: 1});
   /* token counts read the same in every language: 1.2K / 128.3M / 1.5B, never CJK myriad units (owner 2026-11-18) */
@@ -372,7 +311,6 @@ function toggle(row){
   }
 }
 document.addEventListener('click', e => {
-  const l = e.target.closest('[data-lang]'); if(l){ G.setLang(l.dataset.lang); return; }
   if(e.target.closest('a,input,button')) return;
   const r = e.target.closest('[data-x]'); if(r) toggle(r);
 });

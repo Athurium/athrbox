@@ -96,7 +96,7 @@ Each computer                            Coolify app host (hub on 127.0.0.1:8787
 | S09 | New panel design: c-v7 → c-v8 (semantic colors, badges) → c-v9 (grouping density, one machine per row, motion) | Approved by the user | Done |
 | S10a | Hub generates page/1: aggregate from sqlite (cut days, merge services, dedup commits by hash), with the private view served by the hub | Real local data renders the c-v9 overview without errors, numbers match the probe's daily | soft |
 | S10b | Formalize the front end in `web/`: 5 pages (Overview / Usage / Code / Machines / Services), hash routing, panel "View all", expandable list rows | Screenshot each page for the user | **hard** (per page) |
-| S10c | i18n: Chinese / Japanese / English, default follows the browser, switchable, `?lang=`; data is not translated | No missing copy on any page in the three languages | soft |
+| S10c | i18n: English only since 2026-12-21 (owner decision; the zh / ja dictionaries and the language menu were removed). Text stays in `web/i18n.js`; data is not translated | Every key used is defined and every defined key is used | soft |
 | S11 | Exporter: redaction + blurred placeholders | The public artifact contains no real private string | soft |
 | S12 | Publish gate + red-team samples (incl.: the public artifact must not reference external fonts / CDNs) | 100% of red-team samples blocked | soft |
 | S13 | Deploy on the deploy machine (compose on Coolify + Pangolin resources, no host ports opened) | `hub.<domain>` reachable via Pangolin SSO, anonymous access refused, no host ports open | **hard** |
