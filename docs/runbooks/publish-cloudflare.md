@@ -1,161 +1,77 @@
 # Publish to Cloudflare Pages (Direct Upload)
 
-This runbook configures the publisher driver that writes the public snapshot to a **Cloudflare
-Pages** project with **Direct Upload**. It is the alternative to the default GitHub `gh-pages`
-driver; the publisher loop, export, publish gate, `interval`, `probeStale` and Uptime Kuma
-behaviour are shared and unchanged.
+Configures the `athrBOX-publisher` container to upload the public snapshot to a **Cloudflare Pages** project using **Direct Upload**. This is the driver wired in [`docker-compose.yaml`](../../docker-compose.yaml). (The code also supports a GitHub `gh-pages` driver, which Compose does not wire.)
 
-**Scope:** production deployments only. Branch previews and pull-request deployments are out of
-scope: every publish creates one production deployment, and custom domains are configured in the
-Cloudflare dashboard (there is no `CNAME` file).
+The publisher is stdlib-only and calls the Cloudflare API directly — no Wrangler or Node. Every publish creates one production deployment.
 
-The publisher is stdlib-only and calls the Cloudflare API directly with `urllib`; it does not use
-Wrangler or Node.
+Everything here is an external change: **ASK THE USER FIRST**, and the user enters `CLOUDFLARE_TOKEN`.
 
-## 1. Create the Pages project (Direct Upload)
+## 1. Create the Pages project
 
 In the Cloudflare dashboard:
 
-1. **Workers & Pages → Create → Pages → Upload assets** (Direct Upload), not the Git integration.
-2. Choose a project name such as `athrbox-status`. The name must start with a lowercase letter or
-   digit and contain only lowercase letters, digits and hyphens.
-3. Create the project. The first real deployment comes from the publisher in step 5.
+1. **Workers & Pages → Create → Pages → Upload assets** (Direct Upload, not Git integration).
+2. Choose a lowercase name (letters, digits, hyphens), e.g. `athrbox-status`.
+3. Note the **account ID** and **project name**.
 
-Note the **account ID** (dashboard → the account home, or the API). The publisher needs both the
-account ID and the project name.
+## 2. Custom domain (optional)
 
-## 2. Custom domain
+Pages serves `https://<project>.pages.dev`. To attach a custom domain:
 
-Pages gives the project a `https://<project>.pages.dev` hostname. To serve your own domain:
+1. Pages project → **Custom domains → Set up a custom domain**, enter e.g. `status.example.org`.
+2. Add the DNS record shown in the dashboard (usually a **CNAME** to `<project>.pages.dev`).
+3. Wait until the domain shows active.
 
-1. In the Pages project → **Custom domains → Set up a custom domain**, enter `status.example.org`
-   and follow the dashboard prompt. This creates the Pages-side domain binding.
-2. At your DNS provider, create the record the dashboard shows. In the usual case it is a
-   **CNAME** from `status.example.org` to `<project>.pages.dev`. For an apex domain, use the
-   provider's CNAME flattening / ALIAS support; Cloudflare DNS does this automatically for a
-   proxied apex record.
-3. Wait until the dashboard shows the custom domain as active. TLS is issued automatically.
+Do not set `cname` in publisher settings; that field is only for the GitHub driver.
 
-Do **not** put the domain in the publisher settings: for this driver `cname` is ignored (it exists
-only for the GitHub driver's `CNAME` file).
+## 3. API token
 
-## 3. API token and secret file
+Create a scoped token in Cloudflare (**My Profile → API Tokens → Create Token → Custom token**):
 
-Create a **scoped API token** in the Cloudflare dashboard:
-
-- **My Profile → API Tokens → Create Token → Custom token**
 - Permissions: **Account → Cloudflare Pages → Edit**
-- Account resources: the account that owns the Pages project
-- No other permissions are needed.
+- Account resources: the account owning the Pages project
 
-Store the token as a secret file named `secrets/cloudflare_token`; never put it in git, a shell
-argument, or a log. The deployment's secret directory is the directory its entrypoint scans (on the
-VM the convention is `/opt/athrBOX/secrets`, and a bare `secrets/` in the repository's deployment
-layout means the same thing). The entrypoint's secrets-file convention turns the file name into an
-environment variable: `cloudflare_token` → `CLOUDFLARE_TOKEN` (upper-case, `-` becomes `_`). That
-is the default the driver reads.
+Enter it as `CLOUDFLARE_TOKEN` in Coolify (runtime-only, **Build time** unticked). Never commit it or pass it on a command line. While empty, the publisher logs `publish: disabled`.
 
-Create the file with the owner and mode that let the **publisher** runtime user read it (the
-publisher and the hub may run as different uids; make sure the publisher's uid, not only the hub's,
-can read the file). For example, if the publisher runs as uid 10002 and the secret directory is
-group-owned by gid 10002:
+## 4. Environment variables
 
-```sh
-sudo install -o root -g 10002 -m 0640 /dev/null /opt/athrBOX/secrets/cloudflare_token
-read -rs -p 'value: ' V; echo
-printf '%s' "$V" | sudo tee /opt/athrBOX/secrets/cloudflare_token >/dev/null
-unset V
-```
+Set these on the Coolify application (runtime-only; see [`deploy/README.md`](../../deploy/README.md) section 2):
 
-The publisher container must receive the resulting environment variable. If it starts through the
-entrypoint, this is automatic. If it runs `python -m hub.publish` directly, pass
-`CLOUDFLARE_TOKEN` from the same secret file (or another secret store) in its environment; do not
-copy the value into `settings.toml`. If your deployment names the variable differently, set
-`api_token_env` in `settings.toml` to that name. The token is never printed by the publisher; a
-missing token means `publish: disabled`.
+| Variable | Value |
+|---|---|
+| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account ID |
+| `CLOUDFLARE_PAGES_PROJECT` | Direct Upload project name |
+| `ATHRBOX_PUBLIC_TOML` | multiline allowlist config (see [`docs/public.example.toml`](../public.example.toml)) |
+| `ATHRBOX_TERMS_JSON` | multiline redaction terms: `{"terms": ["..."]}` (at least one term) |
+| `ATHRBOX_PUBLISH_INTERVAL` | seconds between runs, `600`–`86400`, default `3600` |
+| `CLOUDFLARE_TOKEN` | API token (set last to turn publishing on) |
 
-Do not make the file world-readable.
+In `ATHRBOX_PUBLIC_TOML`, list every machine code in `codes`, e.g. `codes = ["pc-01", "rp-01", "rp-03", "rp-05"]` (single capital letters need no entry). Machine labels are masked unless allowlisted under `[allow] "machines[].label"`, and `location` is always dropped.
 
-## 4. Settings
-
-`settings.toml` lives in the publisher directory (`/run/athrBOX-publish` inside the container,
-backed by `/opt/athrBOX/publish` on the VM). The GitHub and Cloudflare examples are:
-
-```toml
-# Cloudflare Pages Direct Upload
-driver = "cloudflare"
-account_id = "023e105f4ecef8ad9ca31a8372d0c353"
-project = "athrbox-status"
-api_token_env = "CLOUDFLARE_TOKEN"   # optional; this is the default
-source = "http://127.0.0.1:8787/page.json"
-interval = 3600
-probeStale = 1800
-```
-
-```toml
-# GitHub gh-pages (default, unchanged)
-driver = "github"
-repo = "example-owner/status-page"
-cname = "status.example.org"
-branch = "gh-pages"
-source = "http://127.0.0.1:8787/page.json"
-interval = 3600
-probeStale = 1800
-```
-
-Only one driver is active at a time. Omitting `driver` means `github`, so existing deployments are
-unaffected. `ATHRBOX_PUBLISH_<KEY>` environment variables override the file, including
-`ATHRBOX_PUBLISH_DRIVER`, `ATHRBOX_PUBLISH_ACCOUNT_ID`, `ATHRBOX_PUBLISH_PROJECT` and
-`ATHRBOX_PUBLISH_API_TOKEN_ENV`.
-
-Check the settings before relying on them:
-
-```sh
-printf '%s\n' 'driver = "cloudflare"' 'account_id = "…"' 'project = "athrbox-status"' \
-  | docker exec -i athrBOX-publisher python -m hub.publish --check-config settings.toml
-# expect: ok
-```
-
-`--check-config settings.toml` validates the selected driver's required fields (GitHub:
-`repo` + `cname` + `gh-pages`; Cloudflare: `account_id` + `project` + a valid `api_token_env`).
+Check both multiline values before enabling `CLOUDFLARE_TOKEN` ([deploy-hub.md](deploy-hub.md) item 4).
 
 ## 5. First publish and verification
 
-Run one publish (the loop runs it automatically; a one-shot is easier to watch):
+Run a one-shot publish on `athr-rp-03`:
 
 ```sh
 docker exec athrBOX-publisher python -m hub.publish
-# expect: publish: published
 ```
 
-What the driver does, in order: export and gate the bundle, read the last manifest from
-`cloudflare_manifest.json` in the publish directory, obtain a short-lived upload JWT, ask which
-asset hashes are missing, upload the missing assets, register their hashes, then create a
-production deployment with a multipart manifest. The publish gate runs on the exact file set
-before any Cloudflare call; a gate rejection publishes nothing.
+Expect `publish: published`. The publish gate (`scripts/verify_public.py`) runs on the exact output files before any Cloudflare API call; a gate rejection uploads nothing.
 
-Verify:
+**Verify**
 
-1. **Cloudflare dashboard:** the Pages project shows a new **production** deployment with the
-   publisher's snapshot time in the commit message. No branch name is attached (production only).
-2. **The site:** `curl -fsS https://status.example.org/` returns the page; the custom domain is
-   active and serves the new deployment (`https://<project>.pages.dev` is the fallback check).
-3. **No-op run:** run the publisher again without changing the page; it prints `publish: unchanged`
-   and makes no upload or deployment request. The state file
-   `cloudflare_manifest.json` in the publish directory holds the last deployed
-   `{"/index.html": "<hash>"}` manifest.
-4. **Logs:** neither the account token nor the short-lived JWT appears in the publisher logs.
+1. Cloudflare dashboard shows a new production deployment with the snapshot timestamp in its message.
+2. `curl -fsS https://status.example.org/` (or `https://<project>.pages.dev`) serves the page.
+3. Logs contain neither `CLOUDFLARE_TOKEN` nor the short-lived upload JWT.
+
+Note: `generatedAt` changes on every hub snapshot, so live runs create one deployment per `ATHRBOX_PUBLISH_INTERVAL` (~720/month at `3600` s). `publish: unchanged` only appears when the exported manifest matches `cloudflare_manifest.json`.
 
 ## Troubleshooting
 
-- `publish: disabled` — the environment variable named by `api_token_env` is empty. Check that
-  `secrets/cloudflare_token` exists, is readable by the publisher's uid, and is exported under the
-  name the driver expects (`docker exec athrBOX-publisher sh -c 'test -n "$CLOUDFLARE_TOKEN"'`).
-- HTTP 401/403 — the token lacks **Account → Cloudflare Pages → Edit**, or it belongs to a
-  different account than `account_id`.
-- HTTP 404 on the upload-token or deployment call — `account_id` or `project` is wrong, or the
-  project was created with the Git integration instead of Direct Upload.
-- Custom domain not serving — the CNAME is not active yet, or the Pages custom-domain binding was
-  not created. The publisher has no `CNAME` file to manage; fix this in the dashboard and DNS.
-- Deployment succeeded but the site was unchanged — this is expected when the manifest is
-  identical; the driver skips the deployment by design.
+- `publish: disabled` — `CLOUDFLARE_TOKEN` is empty: `docker exec athrBOX-publisher sh -c 'test -n "$CLOUDFLARE_TOKEN" && echo set'`.
+- `export failed: ... not code` — a machine code is missing from `codes` in `ATHRBOX_PUBLIC_TOML`.
+- HTTP `401` / `403` — token lacks **Account → Cloudflare Pages → Edit** or belongs to another account.
+- HTTP `404` — wrong account ID / project name, or project created with Git integration instead of Direct Upload.
+- Custom domain not serving — DNS CNAME or Pages domain binding is not active yet.

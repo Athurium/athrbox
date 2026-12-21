@@ -22,7 +22,7 @@ from zoneinfo import ZoneInfo
 
 from probe import pricing
 
-from . import db
+from . import db, opencode
 
 UTC = timezone.utc
 AGENTS = ("claude-code", "codex", "antigravity", "opencode")
@@ -199,7 +199,10 @@ def _quota(conn, cfg, iso, warnings):
     newest = defaultdict(str)
     for acct, agent, _w, t, _p, _r in latest:
         newest[acct, agent] = max(newest[acct, agent], t)
+    own_oc = opencode.ACCOUNT if opencode.key(cfg) else None   # the hub's own OpenCode Go source replaces Paseo's
     for acct, agent, win, t, pct, reset in latest:
+        if own_oc and agent == "opencode" and acct != own_oc:
+            continue
         # A window that has reset while the same account kept reporting other windows is no longer reported
         # (the plan dropped it, e.g. Claude's 5h on a plan without one): hide it. It comes back with its
         # next sample, so a plan that gains a window shows it without any configuration.
@@ -222,8 +225,10 @@ def _quota(conn, cfg, iso, warnings):
 def _plans(conn, cfg):
     """Subscription plan per (account, agent) (CONTRACT §2 `plans`): private only, not in public_fields.json."""
     codes = cfg.get("accounts") or {}
+    own_oc = opencode.ACCOUNT if opencode.key(cfg) else None
     return [{"account": codes.get(a, a), "agent": ag, "plan": p}
-            for a, ag, p in conn.execute("SELECT account, agent, plan FROM plans ORDER BY agent, account")]
+            for a, ag, p in conn.execute("SELECT account, agent, plan FROM plans ORDER BY agent, account")
+            if not (own_oc and ag == "opencode" and a != own_oc)]
 
 
 # ------------------------------------------------------------------------------ code activity
@@ -383,8 +388,10 @@ def _machines(conn, cfg, now_ts, iso, by_agent=None, warnings=None):
             _, cpu, mu, mt, du, dt = pts[-1]          # fallback: last 20-minute point (up to 20 min behind)
             system = {"cpuPct": cpu, "memUsed": mu, "memTotal": mt, "diskUsed": du, "diskTotal": dt, "uptimeSec": uptime}
         pct = lambda a, b: round(a / b * 100, 1) if a is not None and b else None
+        loc = o.get("location")
         out.append({
             "id": mid, "label": o.get("label") or label or mid, "role": o.get("role") or role, "os": o.get("os") or os_,
+            "location": loc if isinstance(loc, str) and 0 < len(loc) <= 32 else None,
             "icon": _pick(o, "icon", MACHINE_ICONS, default_icon(o.get("role") or role, o.get("os") or os_), mid, warnings if warnings is not None else []),
             "color": _pick(o, "color", MACHINE_COLORS, default_color(mid), mid, warnings if warnings is not None else []),
             "online": beszel_up or probe_up, "lastSeen": iso(max(seen)) if seen else None,
@@ -401,7 +408,7 @@ def _norm(s):
 
 
 def _services(conn, cfg):
-    """One row per service: a container (Beszel stats / Docker state) and the Kuma monitor of the
+    """One row per service: a container (Beszel stats / Docker state) and the uptime monitor of the
     same service are merged here, before any masking (CONTRACT §2)."""
     merge = (cfg.get("services") or {}).get("merge") or {}
     cont = {}

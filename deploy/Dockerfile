@@ -1,12 +1,12 @@
 # AthuriumBox hub image. Contains only this repository's hub code: no data, no keys, no config.
-# Built from source on the Coolify app host (Build strategy "Compose", Raw compose file): the build
-# context is the repository root (see deploy/compose.yaml). Pinned base tag; add the @sha256 digest
-# of the tag when rebuilding (docker buildx imagetools inspect python:3.12.8-slim-bookworm).
-FROM python:3.12.8-slim-bookworm
+# Built from source; the build context is the repository root (see docker-compose.yaml). Base pinned
+# by digest; refresh it for security patches:
+# docker buildx imagetools inspect python:3.12-slim-bookworm
+FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
 
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 
-# uid AND gid 10001: the host files under /opt/athrBOX are root:10001 and must be readable by this group.
+# uid AND gid 10001: pinned so the data volume keeps its owner across rebuilds.
 RUN groupadd --system --gid 10001 athrbox \
  && useradd --system --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin athrbox \
  && mkdir /data && chown athrbox:athrbox /data

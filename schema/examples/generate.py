@@ -190,7 +190,7 @@ page = {
          "author": "hakupao", "nFiles": 0, "files": None},
     ],
     "machines": [
-        {"id": i, "label": label, "role": role, "os": os_, "icon": LOOK[i][0], "color": LOOK[i][1], "online": i != "D",
+        {"id": i, "label": label, "role": role, "os": os_, "location": "Home" if role == "dev" else None, "icon": LOOK[i][0], "color": LOOK[i][1], "online": i != "D",
          "lastSeen": iso(NOW - timedelta(minutes=2 if i != "D" else 600)),
          "probeLastReport": iso(NOW - timedelta(minutes=3)) if role in ("dev", "work") else None,
          "system": SYS[i],
@@ -199,7 +199,7 @@ page = {
                       "memPct": round(50 + 10 * rnd.random(), 1)} for h in range(24)]}
         for i, label, role, os_ in MACHINES
     ],
-    # One row per service: the hub merges the container (Beszel/Docker) and the monitor (Kuma) of the
+    # One row per service: the hub merges the container (Beszel/Docker) and the uptime monitor of the
     # same service before export, because masked names cannot be matched afterwards.
     "services": [
         {"name": "report-worker", "kind": "both", "machine": "V", "status": "down", "uptimePct24h": 96.5, "cpuPct": None, "memBytes": None},

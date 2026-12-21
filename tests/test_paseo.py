@@ -33,14 +33,20 @@ class FakeDaemon:
     The script reads the client's frames with recv() and answers with send()/raw()/close(); what the
     probe actually sent stays on the daemon for the test to check."""
 
-    def __init__(self, script):
+    def __init__(self, script, unix=None):
         self.script, self.errors = script, []
         self.hellos, self.requests, self.head = [], [], ""
-        self.srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        self.srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        self.srv.bind(("127.0.0.1", 0))
+        if unix:                                    # Paseo v0.22's owner socket
+            self.srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            self.srv.bind(str(unix))
+            self.port = 6767
+        else:
+            self.srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            self.srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            self.srv.bind(("127.0.0.1", 0))
+            self.port = None
         self.srv.listen(1)
-        self.port = self.srv.getsockname()[1]
+        self.port = self.port or self.srv.getsockname()[1]
         self.thread = threading.Thread(target=self._run, daemon=True)
 
     @property
@@ -251,6 +257,49 @@ class PaseoTest(unittest.TestCase):
         self.assertNotIn("forceRefresh", json.dumps(d.requests))
         self.assertNotIn("agentId", json.dumps(d.requests))
         self.assertIn("Host: localhost:", d.head)
+
+    def owner_daemon(self, script):
+        sock = self.home / "owner.sock"
+        (self.home / "paseo.pid").write_text(json.dumps({"pid": 1, "listen": "127.0.0.1:6767",
+                                                         "ownerEndpoint": str(sock)}), encoding="utf-8")
+        return FakeDaemon(script, unix=sock)
+
+    def test_owner_socket_is_used_without_a_credential(self):
+        (self.home / "local-credential").unlink()            # v0.22 writes none
+        with self.owner_daemon(happy([report("claude", [("weekly", 41, "2030-01-05T00:00:00Z")])])) as d:
+            samples, _plans = paseo.collect({"paseo_home": str(self.home)}, now=NOW, warn=self.warnings.append)
+        self.assertFalse(d.errors, d.errors)
+        self.assertEqual([(a, w) for _x, a, w, _p, _r, _s in samples], [("claude-code", "7d")])
+        self.assertNotIn("auth", d.hellos[0])
+        self.assertEqual(d.hellos[0]["clientId"], "cid_athrBOX_probe")
+        self.assertNotIn("forceRefresh", json.dumps(d.requests))
+
+    def test_owner_socket_wins_over_a_stale_credential(self):
+        with self.owner_daemon(happy([])) as d:              # a TCP daemon at paseo_url would not answer
+            out = paseo.collect({"paseo_home": str(self.home), "paseo_url": "ws://127.0.0.1:9/ws"},
+                                now=NOW, warn=self.warnings.append)
+        self.assertEqual(out, ([], []))
+        self.assertEqual(len(d.hellos), 1)
+        self.assertNotIn("auth", d.hellos[0])
+        self.assertNotIn(TOKEN, json.dumps(d.hellos))
+
+    def test_a_dead_owner_socket_is_one_warning(self):
+        (self.home / "paseo.pid").write_text(json.dumps({"ownerEndpoint": str(self.home / "gone.sock")}),
+                                             encoding="utf-8")
+        self.assertEqual(paseo.collect({"paseo_home": str(self.home)}, now=NOW, warn=self.warnings.append),
+                         ([], []))
+        self.assertEqual(len(self.warnings), 1)
+        self.assertIn("cannot reach", self.warnings[0])
+
+    def test_extra_antigravity_accounts_are_antigravity_accounts_of_their_own(self):
+        (samples, _plans), _d = self.run_daemon(happy([
+            report("antigravity", [("gemini-weekly", 10, "2030-01-04T00:00:00Z")], account="k1"),
+            report("antigravity-accounts", [("gemini-weekly", 20, "2030-01-04T00:00:00Z")], account="k2"),
+            report("antigravity-accounts", [("gemini-5h", 30, "2030-01-01T01:00:00Z")], account="k3")]))
+        self.assertEqual(sorted((a, w, p) for _x, a, w, p, _r, _s in samples),
+                         [("antigravity", "5h", 30.0), ("antigravity", "7d", 10.0), ("antigravity", "7d", 20.0)])
+        self.assertEqual(len({x[0] for x in samples}), 3)                   # three accounts, not one
+        self.assertFalse(any("antigravity-accounts" in w for w in self.warnings), self.warnings)
 
     def test_unknown_source_is_skipped_and_never_fatal(self):
         (samples, _plans), _d = self.run_daemon(happy([

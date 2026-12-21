@@ -1,8 +1,8 @@
-"""Machine and service status (PLAN §1 "Machines and services"): Beszel, Uptime Kuma and a read-only
+"""Machine and service status (PLAN §1 "Machines and services"): Beszel, Uptimepage and a read-only
 Docker API (docker-socket-proxy). All read-only; credentials come from env vars.
 
 Each source owns its own table and replaces it completely after a successful run, so things that
-disappear (a removed container, a renamed monitor, an unmapped system) disappear here too. A
+disappear (a removed container, an unmapped system) disappear here too. A
 failing source is rolled back and leaves its previous data; it never stops the other sources.
 
 Machine codes: Beszel systems are kept only when `[beszel.map]` gives them a code, so real host
@@ -24,10 +24,12 @@ from . import db
 
 UTC = timezone.utc
 GIB, MIB = 1024 ** 3, 1024 ** 2
-KUMA_STATUS = {0: "down", 1: "up", 2: "pending", 3: "maintenance"}
 DOCKER_STATE = {"running": "up", "exited": "down", "dead": "down", "restarting": "down", "paused": "paused",
                 "created": "unknown", "removing": "unknown"}
 PB_ID = re.compile(r"[a-z0-9]{15}")
+UP_ID = re.compile(r"[0-9a-fA-F-]{36}")
+# "degraded" has no equivalent in CONTRACT: neither up nor down is claimed
+UP_STATUS = {"up": "up", "down": "down", "error": "down"}
 FRESH = timedelta(minutes=5)
 
 
@@ -141,23 +143,34 @@ def beszel(conn, cfg):
             "containers": len(containers)}
 
 
-# ------------------------------------------------------------------------------ Uptime Kuma
-def kuma(conn, cfg):
-    k = cfg.get("kuma") or {}
-    if not k.get("url"):
+# ------------------------------------------------------------------------------ Uptimepage
+def uptimepage(conn, cfg):
+    """Read-only (scope targets:read): the monitor list, then each monitor's latest result and 24 h uptime."""
+    u = cfg.get("uptimepage") or {}
+    token = os.environ.get(u.get("token_env", "UPTIMEPAGE_TOKEN"))
+    if not u or not token:
         return {"skipped": "not configured"}
-    base, slug = k["url"].rstrip("/"), urllib.parse.quote(k.get("slug", "default"), safe="")
-    page = _get(f"{base}/api/status-page/{slug}")
-    beats = _get(f"{base}/api/status-page/heartbeat/{slug}")
-    hb, up = beats.get("heartbeatList") or {}, beats.get("uptimeList") or {}
+    base = u.get("url", "https://app.uptimepage.dev").rstrip("/") + "/api/v1/targets"
+    auth = {"Authorization": "Bearer " + token}
+    if u.get("org"):
+        auth["X-Uptimepage-Org"] = u["org"]
+    res = _get(f"{base}?limit=200", auth)
+    if res.get("has_more"):
+        raise OverflowError("uptimepage: more than 200 monitors")   # fail loudly rather than truncate
     rows = []
-    for g in page.get("publicGroupList") or []:
-        for m in g.get("monitorList") or []:
-            mid = str(m["id"])
-            last = (hb.get(mid) or [{}])[-1]
-            ratio = up.get(f"{mid}_24")
-            rows.append((mid, m.get("name") or mid, k.get("machine"), KUMA_STATUS.get(last.get("status"), "unknown"),
-                         None if ratio is None else round(ratio * 100, 2)))
+    for m in res["items"]:
+        mid = str(m["id"])
+        if not UP_ID.fullmatch(mid):
+            raise ValueError("uptimepage: unexpected monitor id")
+        status, ratio = "paused", None
+        if m.get("enabled"):
+            last = _get(f"{base}/{mid}/results?limit=1", auth)["items"]
+            if last:
+                status = UP_STATUS.get(last[0].get("status"), "unknown")
+            else:   # a heartbeat that was never pinged has no results
+                status = "pending" if (m.get("check") or {}).get("type") == "heartbeat" else "unknown"
+            ratio = _get(f"{base}/{mid}/uptime", auth).get("uptime_pct")
+        rows.append((mid, m.get("name") or mid, u.get("machine"), status, None if ratio is None else round(ratio, 2)))
     with conn:
         conn.execute("DELETE FROM monitors")
         conn.executemany("INSERT OR REPLACE INTO monitors VALUES(?,?,?,?,?)", rows)
@@ -174,14 +187,14 @@ def docker(conn, cfg):
         name = ((c.get("Names") or [None])[0] or "").lstrip("/") or str(c.get("Id", ""))[:12] or "?"
         rows.append((d["machine"], name, DOCKER_STATE.get(c.get("State"), "unknown")))
     with conn:
-        conn.execute("DELETE FROM container_state WHERE machine=?", (d["machine"],))
+        conn.execute("DELETE FROM container_state")     # one [docker] source: a renamed machine leaves no rows behind
         conn.executemany("INSERT OR REPLACE INTO container_state VALUES(?,?,?)", rows)
     return {"containers": len(rows)}
 
 
 def collect(conn, cfg):
     out = {}
-    for name, fn in (("beszel", beszel), ("kuma", kuma), ("docker", docker)):
+    for name, fn in (("beszel", beszel), ("uptimepage", uptimepage), ("docker", docker)):
         try:
             out[name] = fn(conn, cfg)
         except Exception as e:                     # one source never stops the others

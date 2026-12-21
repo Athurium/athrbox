@@ -1,72 +1,49 @@
-# Copy to /opt/athrBOX/hub.toml on athr-rp-03 (git-ignored) and fill in. Tokens are NOT written
-# here: token_env / password_env name an environment variable, which the entrypoint fills from
-# /opt/athrBOX/secrets/<name> on athr-rp-03 (file github_token -> GITHUB_TOKEN, ...).
-#
-# Addresses below are used from INSIDE the compose network on athr-rp-03: Docker's DNS resolves the
-# service names (athrBOX, publisher, docker-proxy, newt) and the other hosts are reached by their
-# own addresses (athr-rp-02 runs the Beszel hub). Tailnet / mDNS names (*.local) do not resolve
-# here. The container's own addresses are only reachable on that network: newt is the only way in
-# from outside.
+# Collector settings: the value of the ATHRBOX_HUB_TOML environment variable (multiline). Delete
+# what you do not use and fill in the rest. The entrypoint adds db, host, port, tz and [serve]
+# itself, so do not set those here. No token goes here: token_env / password_env only name the
+# environment variable that holds it.
 
-db = "/data/hub.sqlite"
-host = "0.0.0.0"              # listen on the compose network; no host port is published (see compose.yaml)
-port = 8787
-tz = "Asia/Tokyo"             # must be a whole-hour offset zone (CONTRACT section 0)
+# Gitea only: commit author addresses that count as yours. Must stay above the first [section].
+# author_emails = ["<AUTHOR_EMAIL>"]
 
-# Commit author addresses that count as yours on Gitea (used when the login does not match).
-author_emails = ["<AUTHOR_EMAIL>"]
-
-# Host headers the page routes (/, /index.html, /page.json) accept; anything else gets HTTP 421.
-# Default is only 127.0.0.1, localhost and ::1 (the container healthcheck uses 127.0.0.1).
-#   hub.athr.example  the Pangolin public resource FQDN on athr-rp-01 (the only public name)
-#   athrBOX           the compose service name, if newt forwards with the target hostname
-#   athrBOX:8787      the same name with the port; ports are ignored when matching
-# Do NOT add ingest.<domain> here: the hub serves /, /page.json and /ingest on one listener, so
-# listing the ingest name would let the unprotected ingest resource read the private view.
-# (ingest.<domain> is wired in Pangolin, not in this file; see docs/runbooks/install-pangolin-newt.md.)
-[serve]
-hosts = ["hub.athr.example", "athrBOX", "athrBOX:8787"]
-
-# Machines: optional per code. role / os / label for machines without a probe; icon and color for
-# the page (both public). icon: laptop | desktop | server | vm | nas | mini | cloud | pi;
-# color: blue | green | paper | violet | orange | cyan | yellow | red. Unset = a default from
-# role / os (icon) and from the code (color); a value off these lists is dropped with a warning.
-# The code is what the page and the probe use; athr-rp-05 (the dev box) is the only probe today.
-[machines.rp05]
+# Machines: optional per code. role / os / label for machines without a probe; location (private);
+# icon and color for the page (both public). icon: laptop | desktop | server | vm | nas | mini | cloud | pi;
+# color: blue | green | paper | violet | orange | cyan | yellow | red.
+[machines.rp-05]
 label = "<PUBLIC_NAME>"
+location = "<LOCATION>"           # private view only: a badge next to os / role, never published
 icon = "laptop"
 color = "blue"
 
-[github]
-login = "<GITHUB_LOGIN>"
-token_env = "GITHUB_TOKEN"    # fine-grained, read-only token
+# [github]
+# login = "<GITHUB_LOGIN>"
+# token_env = "GITHUB_TOKEN"    # fine-grained, read-only token
 
-[[gitea]]
-name = "main"
-url = "<GITEA_URL>"
-user = "<GITEA_USER>"
-token_env = "GITEA_MAIN_TOKEN"
+# [[gitea]]
+# name = "main"
+# url = "<GITEA_URL>"
+# user = "<GITEA_USER>"
+# token_env = "GITEA_MAIN_TOKEN"
 
-# Only one Gitea instance. For a second one add another [[gitea]] block with its own token_env
-# and its own file under secrets/.
-
-[beszel]
-url = "http://<BESZEL_HOST>:<BESZEL_PORT>"   # the Beszel hub on athr-rp-02 (address or Pangolin public name)
-user = "<BESZEL_READONLY_USER>"
-password_env = "BESZEL_PASSWORD"
+# [beszel] comes from the BESZEL_URL / BESZEL_USER variables; only the map goes here.
 [beszel.map]                  # Beszel system name -> machine code; unmapped systems are dropped
-"<BESZEL_SYSTEM_NAME_RP01>" = "rp01"    # Pangolin / Gerbil host, BD
-"<BESZEL_SYSTEM_NAME_RP02>" = "rp02"    # Beszel hub, SG
-"<BESZEL_SYSTEM_NAME_RP03>" = "rp03"    # Coolify app host running this stack, MY
-"<BESZEL_SYSTEM_NAME_RP04>" = "rp04"    # Coolify main / control plane, DE
-"<BESZEL_SYSTEM_NAME_RP05>" = "rp05"    # dev box and probe, DE
-"<BESZEL_SYSTEM_NAME_RP07>" = "rp07"    # spare Coolify app host, IN
+"<BESZEL_SYSTEM_NAME>" = "rp-05"
 
-[kuma]
-url = "http://<KUMA_HOST>:<KUMA_PORT>"      # Uptime Kuma, wherever the user runs it
-slug = "<KUMA_STATUS_PAGE_SLUG>"
-machine = "rp03"
+[uptimepage]                  # service monitors
+token_env = "UPTIMEPAGE_TOKEN"   # a key with scope targets:read only
+machine = "rp-03"
 
-[docker]
+# OpenCode Go quota needs no section: setting OPENCODE_GO_KEY is enough. The hub then reads the
+# 5-hour, weekly and monthly limits itself (account "a_opencode_go": give it a code in [accounts]).
+# [opencode_go]
+# key_env = "OPENCODE_GO_KEY"
+
+# AI subscription accounts: the opaque id a probe or the hub reports -> the short code the page shows.
+# A quota account without a code is listed in a warning.
+[accounts]
+"a_1f2e3d4c" = "C"            # e.g. Claude
+"a_opencode_go" = "O"         # the hub's own OpenCode Go source
+
+[docker]                      # container run state, through the bundled socket proxy
 url = "http://docker-proxy:2375"
-machine = "rp03"
+machine = "rp-03"

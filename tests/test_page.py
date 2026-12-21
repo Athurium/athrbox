@@ -264,6 +264,11 @@ class PageTest(unittest.TestCase):
         self.assertEqual(sorted((w["machine"], w["detail"].split()[1]) for w in bad), [("B", "color"), ("B", "icon"), ("V", "icon")])
         self.assertNotIn("rocket", json.dumps(p))                           # a dropped value is not echoed
 
+    def test_machine_location(self):
+        cfg = {**CFG, "machines": {"C": {"location": "Home"}, "V": {"location": "x" * 33}, "D": {"location": 7}}}
+        m = {x["id"]: x["location"] for x in self.build(cfg)["machines"]}
+        self.assertEqual((m["C"], m["V"], m["D"]), ("Home", None, None))
+
     def test_default_icon(self):
         d = page.default_icon
         self.assertEqual([d("dev", "macos"), d("dev", "linux"), d("work", "windows"), d("deploy", "macos"),

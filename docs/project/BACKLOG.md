@@ -12,17 +12,25 @@ Open items after S15 (2026-11-18). To be handled together; each one gets its own
 | # | Item | Notes |
 |---|---|---|
 | B6 | Background art, what is left after the 2026-11-23 pass | (1) First mount still 40–50 ms on dunes (05), river (06), night pass (07), snowfall (15), moon (19) and about 37 ms on swell (16): the cost is first-run per-cell work; going lower needs algorithm or precision changes that alter pixels. (2) Frame cost about 2.2 ms at 1440 px on 10 and 12. (3) Snowfall (15) sometimes draws a different mount frame than after the first relayout (3840 dpr1, once 1440 dpr1), and swell (16) on a busy machine: both reproduce old against old. (4) Optional hardening: the shared Layer index assumes every colour index is inside the palette (`key < NK` guard). (5) Not checked: Safari, Firefox, real low-end devices. |
+| B7 | Phone layout of the new quota panels | The overview strip and the Usage window list were checked at 390 px only roughly (2026-12-21); check them on a real phone. |
 
 ## C. Operations
 
 | # | Item | Notes |
 |---|---|---|
 | C12 | Full web/ word check with no exemption | A9 lets `check_web_terms.py` exempt words already in web/ at HEAD. A word that reached HEAD without the hook (`--no-verify`, rebase, cherry-pick, a clone without the hook) is exempt from then on. Add an on-demand run with `--head-repo` pointing at an empty repository (no exemption) and put it in the runbook or CI. |
+| C13 | Turn Pangolin SSO back on for `hub.<domain>` | Off since 2026-12-20 for testing; the private view, `page.json` included, answers without a login until then. |
+| C14 | Change the Beszel read-only account's password | Left for last by the owner (2026-12-20); then update `BESZEL_PASSWORD` in Coolify and restart. |
+| C15 | Public snapshot (S15) | Publisher is deployed but off: needs the Cloudflare Pages project, `CLOUDFLARE_*`, `ATHRBOX_PUBLIC_TOML`, `ATHRBOX_TERMS_JSON`, then a human block-by-block review before the first publish. |
+| C16 | Uptimepage heartbeats for the publisher | `ATHRBOX_PING_PUBLISH` / `ATHRBOX_PING_PROBES` replace the old Kuma pushes (C1, C9); create the two monitors once publishing is on. |
 
 ## D. Optional
 
 | # | Item | Notes |
 |---|---|---|
+| D2 | OpenCode usage export | The console's `GET /console/api/v2/usage/export` (per day and model, `cost_usd`) could cross-check the probe's local OpenCode numbers; needs the same read-only key. |
+| D3 | Antigravity's Claude bucket | Paseo reports Antigravity's `3p-*` (Claude in Antigravity) buckets; the probe skips them by design. |
+| D4 | Claude statusline tap as a second quota source | `scripts/statusline-tap.sh` exists; only offered, not installed. |
 
 ## E. Project
 
@@ -31,6 +39,7 @@ Open items after S15 (2026-11-18). To be handled together; each one gets its own
 
 ## Done
 
+- 2026-12-21 (PRs #3–#13): production moved from `feat/production-compose` to `dev`, then `main`; Antigravity pricing for Claude effort suffixes and the 2026-12-21 models; the probe re-reads the OpenCode and Antigravity databases after a pricing bump; Paseo owner socket (0.22); the `antigravity-accounts` source; account codes `C`/`O`/`G1`–`G3`; the hub's own OpenCode Go quota (5-hour window); the overview quota strip and the Usage window list; English only.
 - A9 (2026-11-26): a private branch part that is a word of the page's own code (web/index.html and the .js / .css it inlines, split like the gate splits words, e.g. "route" of `data-route`) is no private name, in the exporter and the gate alike (each keeps its own copy, a test checks both give the same set). A part that is a component of a private name, term, keyword or private project stays private, so such a branch still stops publishing (fail closed). The pre-commit word check (`check_web_terms.py`) exempts only the words of web/ as committed at HEAD, so a word first added to web/ cannot free itself. Fixes two publisher stalls on 2026-11-26 while a local commit's branch waited for its Gitea copy; nothing was published.
 - A9b (2026-12-10): a name derived from the private page (repo, project, branch part) that is as a whole a word of the page's own code no longer stops publishing when the word is in the inlined .js / .css (a word of the index.html template only is still found in the markup). The gate does not search it inside verbatim web/ bodies (the public repository's code, as for weak words) and still searches it everywhere else (data, markup, titles, other scripts, decoded layers). Words the owner listed as a whole (terms, keywords, privateProjects), private commit ids and URL hosts stay strong in code too. check_web_terms exempts only the words of web/ at HEAD, as for A9. The publisher log, the gate CLI and check_web_terms give the number of such names (a count only; the publisher logs it at start and when it changes), since they no longer raise an alarm of their own. Fixes a publisher stall from 2026-12-09 to 12-10 (a new private project and a guarded branch part, both common code words); nothing was published.
 - C5, C6 (2026-11-24, on the Windows machine): C5: the Tailscale service starts automatically (not delayed), the client starts at login, and unattended mode is now on (`tailscale set --unattended=true`), so the tailnet stays up without a signed-in user; runbook step 4 now says so. Not yet verified: a push after a reboot and before anyone logs in (check the machine's last report on the hub after the next reboot); the dev Mac's reboot check is still open too. C6: the probe keeps the default roots `~/.claude/projects` and `~/.codex/sessions`, no config change. Checked and left out: no WSL distribution, no other user profile with agent logs, `~/.claude/transcripts` (another tool's format, stopped in February), and directories that hold no session logs (jobs, history, session index, plugin cache, per-project `.claude`). Also seen: one scheduled push took over 2 minutes, of which the log scan was 12 s; the rest is not measured yet.

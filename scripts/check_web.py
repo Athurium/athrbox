@@ -4,11 +4,11 @@
     python3 scripts/check_web.py        # exit 0 when clean, 1 with a list of problems
 
 i18n (S10c):
-  - zh / ja / en in web/i18n.js have exactly the same keys, and each key the same {placeholders};
+  - web/i18n.js holds one language, en, with no empty values;
   - every key the code uses exists (string literals in the scripts, data-i18n* in index.html;
     a literal ending in "." followed by "+" or passed to G.lbl is a prefix and needs >= 1 key);
   - every dictionary key is used;
-  - no CJK / kana / Hangul / full-width text outside web/i18n.js, so interface text cannot be
+  - no CJK / kana / Hangul / full-width text outside web/i18n.js, a cheap guard against interface text
     hard-coded around the dictionary;
   - index.html has no bare text nodes (digits and punctuation aside) and no literal title / aria-label / placeholder attributes.
 Self-contained page (PLAN §3, S12; the publish gate's rules): in web/ sources no "://" or "//"
@@ -25,7 +25,7 @@ from pathlib import Path
 
 WEB = Path(__file__).resolve().parent.parent / "web"
 I18N = WEB / "i18n.js"
-LANGS = ("zh", "ja", "en")
+LANGS = ("en",)
 WIDE = re.compile(r"[　-ヿ㐀-䶿一-鿿가-힯豈-﫿＀-￯]")
 KEYLIKE = re.compile(r"^[a-z][A-Za-z]*(?:\.[A-Za-z0-9-]+)+$")
 LITERAL = re.compile(r"'((?:[^'\\\n]|\\.)*)'")
