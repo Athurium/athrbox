@@ -81,6 +81,13 @@ class ExportTest(unittest.TestCase):
         with self.assertRaises(ex.ExportError):
             self.run_export(page)
 
+    def test_machine_location_stays_private(self):
+        page = copy.deepcopy(EXAMPLE)
+        page["machines"][0]["location"] = "Home"
+        pub, ctx = self.run_export(page)
+        self.assertNotIn("location", pub["machines"][0])
+        self.assertEqual(self.gate(pub, ctx), [])
+
     def test_machine_today_by_agent_is_numbers_only(self):
         # public since 2026-11-27 (owner): agent, requests, cost, sessions; nothing else a row might carry
         page = copy.deepcopy(EXAMPLE)
@@ -377,6 +384,32 @@ class ExportTest(unittest.TestCase):
                                     "requests": 520 + 214 + 6, "costUsd": 28.7})
         self.assertNotIn("other", ctx["privateNames"])                 # vocabulary: would block every page
         self.assertEqual(self.gate(pub, ctx), [])
+
+    def test_prefixed_pricing_keys_allowlist_bare_model_names(self):
+        self.assertEqual(ex.MODELS, vp.MODELS)
+        synthetic = ["foo/", "a/b/c", "opencode-go/Bad Name", "opencode-go/x@y"]
+        self.assertEqual(ex._pricing_models(synthetic), set())
+        self.assertEqual(vp._pricing_models(synthetic), set())
+        valid = ["opencode-go/glm-5.3", "claude-opus-5-5:fast", *synthetic]
+        self.assertEqual(ex._pricing_models(valid), {"glm-5.3", "claude-opus-5-5:fast"})
+        self.assertEqual(vp._pricing_models(valid), {"glm-5.3", "claude-opus-5-5:fast"})
+        for name in ("glm-5.3", "deepseek-v4.1-flash", "muse-ember-1.1-free"):
+            self.assertIn(name, ex.MODELS)
+            self.assertIn(name, vp.MODELS)
+            self.assertNotIn("opencode-go/" + name, ex.MODELS)
+            self.assertNotIn("opencode/" + name, vp.MODELS)
+        self.page["today"]["byModel"].append({"model": "glm-5.3", "agent": "opencode",
+                                              "requests": 2, "costUsd": 0.3})
+        self.page["today"]["byModel"].append({"model": "not-in-pricing", "agent": "opencode",
+                                              "requests": 1, "costUsd": None})
+        pub, ctx = self.run_export()
+        models = [m["model"] for m in pub["today"]["byModel"]]
+        self.assertIn("glm-5.3", models)
+        self.assertEqual(models[-1], "other")
+        self.assertEqual(self.gate(pub, ctx), [])
+        bad = copy.deepcopy(pub)
+        bad["today"]["byModel"][-1]["model"] = "not-in-pricing"
+        self.assertTrue(any("is not model" in b for b in self.gate(bad)))
 
     def test_quota_models_hidden(self):
         self.page["quota"].append({"account": "a_1f2e3d4c", "agent": "codex", "window": "7d", "usedPct": 3,

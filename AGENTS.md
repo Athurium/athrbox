@@ -10,15 +10,17 @@ keep it private by default, and run the tests.
 
 | Path | What |
 |---|---|
-| `hub/` | Server + collectors (GitHub/Gitea/Beszel/Kuma/Docker) + exporter/publisher. Runs as uid 10001 (hub) / 10002 (publisher). |
-| `probe/` | Stdlib-only scanner that runs on each machine every 15 min and POSTs to the hub. |
-| `web/` | Vanilla-JS single-page dashboard (no build step) with a zh/ja/en picker in `web/i18n.js`. |
+| `hub/` | Server + collectors (GitHub/Gitea/Beszel/Uptimepage/Docker/OpenCode Go) + exporter/publisher. Runs as uid 10001 (hub) / 10002 (publisher). |
+| `probe/` | Stdlib-only scanner that runs every 15 min and POSTs to the hub. Today only on `athr-rp-05`, where every agent runs. |
+| `web/` | Vanilla-JS single-page dashboard (no build step); interface text is English only, in `web/i18n.js`. |
 | `schema/` | `CONTRACT.md` (normative data contract) + `public_fields.json` (public allowlist) + examples. |
-| `deploy/` | Coolify compose stack: `athrBOX` + `publisher` + `docker-proxy` + `newt`, built from this repo, **no published host ports**. |
+| `deploy/` | Image, entrypoint and example config for `docker-compose.yaml` (`athrBOX` + `publisher` + `docker-proxy`); the only published port is loopback. |
 | `docs/runbooks/` | Operator procedures. External changes are **ASK-USER-FIRST** by convention. |
 | `docs/project/` | Dated journal (`progress.json`, `BACKLOG.md`) — history, do not rewrite. `PLAN.md` is living. |
 | `design/` | Historical mockup/style exploration — leave as artifacts. |
-| `tests/` | 387 tests, stdlib `unittest`, includes `tests/redteam/` fixtures that assert the publish gate refuses bad snapshots. |
+| `tests/` | stdlib `unittest`, includes `tests/redteam/` fixtures that assert the publish gate refuses bad snapshots. |
+
+Branches: `main` is production (Coolify builds it; the probe on rp-05 runs it). Changes reach `dev` through a pull request, and `dev` reaches `main` through a release pull request.
 
 ## Hard rules
 
@@ -30,13 +32,12 @@ keep it private by default, and run the tests.
    the allowlist in `schema/public_fields.json` and redaction terms applied. Never
    weaken the gate to make an export pass — fix the export.
 3. **The private view has no authentication of its own.** Exposure is Pangolin SSO
-   (`hub.<domain>`) plus token-gated `ingest.<domain>`. Never add a host port, a
-   Coolify domain, or an unauthenticated Pangolin resource.
-4. **Secrets are files, not env values in git.** `deploy/entrypoint.sh` turns every
-   file in `secrets/` into an uppercase env var (`cloudflare_token` →
-   `CLOUDFLARE_TOKEN`); compose reads the Newt credential from a `secrets:` file.
-   Bind mounts use `create_host_path: false` — a missing file must fail, not
-   silently become an empty dir.
+   (`hub.<domain>`) plus token-gated `ingest.<domain>`. The only published port is
+   `127.0.0.1:8787` (for the Pangolin CLI on the host). Never widen it, add another port, a Coolify
+   domain, or an unauthenticated Pangolin resource.
+4. **Secrets are never values in git.** They arrive as environment variables set on the deployment
+   (Coolify in Raw mode, so each service gets only its own); `deploy/entrypoint.sh` also turns files
+   in `secrets/` into variables (`cloudflare_token` → `CLOUDFLARE_TOKEN`).
 5. **Stdout/stderr/logs never contain prompts, code, tokens, emails or session
    text.** Numbers, opaque ids and redacted labels only.
 
@@ -65,18 +66,17 @@ disagree, resolve the disagreement, never paper over it.
 ## Validation (run these; exact commands)
 
 ```sh
-# Full suite (test_sync_publish needs python3.12 on PATH — hence the shim)
-mkdir -p /tmp/opencode/pybin && ln -sf $(command -v python3) /tmp/opencode/pybin/python3.12
-PATH=/tmp/opencode/pybin:$PATH python3 -m unittest discover -s tests   # 387 tests
+python3 -m unittest discover -s tests
 
-python3 scripts/check_web.py                    # web/i18n.js key parity + web sanity
+python3 scripts/check_web.py                    # web/i18n.js keys used/defined + web sanity
 node --check web/app.js && node --check web/pages.js
 
 # Compose changes:
-ATHRBOX_DIR=/tmp/opencode/athrBOX-test DOCKER_GID=999 docker compose -f deploy/compose.yaml config
+ATHRBOX_DOMAIN=box.example DOCKER_GID=999 docker compose config
 ```
 
-Run focused modules while iterating (`python3 -m unittest tests.test_publish` etc.);
+GitHub Actions (`.github/workflows/test.yml`) runs the first three on every pull request and on
+pushes to `dev` and `main`, plus `docker compose config`. Run focused modules while iterating (`python3 -m unittest tests.test_publish` etc.);
 run the full suite before declaring done. No lane touches files it doesn't own
 without flagging the deviation in its report.
 
@@ -84,16 +84,19 @@ without flagging the deviation in its report.
 
 - The publisher has two drivers: `github` (gh-pages, default) and `cloudflare`
   (Direct Upload). Both skip unchanged content; both run the gate first.
-- OpenCode has **no quota tap of its own**: its windows and plan come only from Paseo's cached
-  usage reports (`probe/paseo.py`, cache-only: no `forceRefresh`, no vendor credentials). Without
-  Paseo it reports no quota and no plan — a deliberate degradation; never fill it in from another
-  agent's numbers.
+- OpenCode quota has two sources. With `OPENCODE_GO_KEY` set on the hub, the **hub** reads Go's
+  documented usage endpoint (`hub/opencode.py`: 5-hour, weekly and monthly, plan "Go") and the page
+  hides the OpenCode windows a probe relays from Paseo. Without it, they come only from Paseo's cached
+  reports (`probe/paseo.py`, cache-only: no `forceRefresh`, no vendor credentials). The probe never
+  holds a vendor key. Never fill OpenCode quota in from another agent's numbers.
 - CJK strings inside `tests/` and `schema/examples/` are functional fixtures
   (redaction must survive Chinese); the `WIDE` regex in `scripts/check_web.py`
   is a detector, not a stray.
 - Beszel is the operator's existing hub (read-only PocketBase account); this repo
   never installs its own agent.
-- Machine inventory lives in the runbooks (`athr-rp-01…07D`); the dated journal in
+- Machine inventory lives in the runbooks (host names `athr-rp-01…07D`, page codes `pc-01`, `rp-01…07`
+  without suffixes; providers and locations stay in `.local/`); the dated journal in
   `docs/project/` may contradict it — the journal wins for history, runbooks win
   for current state.
-- `git remote`: `origin` = this fork (Athurium/athrbox), `upstream` = glassbox.
+- `git remote`: `origin` = this fork (Athurium/athrbox, public). Upstream glassbox is not a remote here;
+  read it with `gh api repos/hakupao/glassbox/...`.

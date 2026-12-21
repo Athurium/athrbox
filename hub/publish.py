@@ -14,10 +14,10 @@ Any failure publishes nothing. Messages never carry private values or the token.
 Off by default: without a token it logs "publish disabled" and does nothing, so deploying the
 publisher container does not publish. The first publish is a deliberate step. The GitHub driver
 reads the publish-dir file `token`; the Cloudflare driver reads the environment variable named by
-`api_token_env` (default CLOUDFLARE_TOKEN, which the entrypoint fills from secrets/cloudflare_token).
+`api_token_env` (default CLOUDFLARE_TOKEN).
 
 Settings: ATHRBOX_PUBLISH_DIR (default /run/athrBOX-publish; never the hub's secrets) holds
-token, public.toml, terms.json, settings.toml [, kuma_push, kuma_probes]. settings.toml has driver,
+token, public.toml, terms.json, settings.toml [, ping_publish, ping_probes]. settings.toml has driver,
 repo, cname, branch, account_id, project, api_token_env, source, interval, probeStale;
 ATHRBOX_PUBLISH_<KEY> environment variables override it (tests):
     ATHRBOX_PUBLISH_DRIVER   github (default) | cloudflare
@@ -31,7 +31,7 @@ ATHRBOX_PUBLISH_<KEY> environment variables override it (tests):
     ATHRBOX_PUBLISH_INTERVAL seconds between runs with --loop, default 3600 (GitHub Pages: soft
                               limit 10 builds per hour)
     ATHRBOX_PUBLISH_PROBESTALE seconds without a probe report before an online machine counts as
-                              stale (kuma_probes), default 1800 (two probe intervals), 900..86400
+                              stale (ping_probes), default 1800 (two probe intervals), 900..86400
 
     python -m hub.publish [--once | --loop]
     python -m hub.publish --check-config public.toml|terms.json|settings.toml < FILE
@@ -421,10 +421,10 @@ def run_once(env=os.environ, api=None):
     return "published"
 
 
-def _kuma(env, ok, msg, name="kuma_push"):
-    """Report to an Uptime Kuma push URL (optional file `name` in the publish dir: kuma_push for the
-    publisher itself, kuma_probes for probe staleness). Never raises, never prints the URL: it carries
-    the push token."""
+def _ping(env, ok, msg, name="ping_publish"):
+    """Report to an Uptimepage heartbeat (optional file `name` in the publish dir: ping_publish for the
+    publisher itself, ping_probes for probe staleness). Success calls the ping URL, failure calls
+    <url>/fail; msg is the request body. Never raises, never prints the URL: it is a secret."""
     d = Path(env.get("ATHRBOX_PUBLISH_DIR", "/run/athrBOX-publish"))
     try:
         url = (d / name).read_text(encoding="utf-8").strip()
@@ -432,12 +432,14 @@ def _kuma(env, ok, msg, name="kuma_push"):
         return
     if not url:
         return
-    if not url.startswith(("https://", "http://")) or any(c.isspace() or ord(c) < 32 for c in url):
-        print(f"publish: {name} is not a valid http(s) URL", file=sys.stderr)
+    # no query or fragment: "/fail" would land inside it and the failure would count as a success
+    if not url.startswith(("https://", "http://")) or any(c in "?#" or c.isspace() or ord(c) < 32 for c in url):
+        print(f"publish: {name} is not a valid ping URL", file=sys.stderr)
         return
-    q = urllib.parse.urlencode({"status": "up" if ok else "down", "msg": msg})
+    req = urllib.request.Request(url if ok else url.rstrip("/") + "/fail", data=msg.encode("utf-8"),
+                                 headers={"User-Agent": "athrBOX-publisher", "Content-Type": "text/plain"})
     try:
-        urllib.request.urlopen(f"{url}{'&' if '?' in url else '?'}{q}", timeout=15).close()
+        urllib.request.urlopen(req, timeout=15).close()
     except Exception:                                 # noqa: BLE001  any error text could contain the URL
         print(f"publish: {name.replace('_', ' ')} failed", file=sys.stderr)
 
@@ -471,12 +473,12 @@ def stale_probes(private, now, limit):
 
 
 def check_probes(env):
-    """Push probe staleness to kuma_probes (counts only: Kuma messages may reach notification
+    """Push probe staleness to ping_probes (counts only: messages may reach notification
     channels, so no machine names). Runs every cycle, also when publishing is disabled or failed.
-    If the private page cannot be fetched, nothing is pushed this cycle: the kuma_push monitor
+    If the private page cannot be fetched, nothing is pushed this cycle: the ping_publish monitor
     already reports that failure, and a missing push makes this monitor alert in time as well."""
     d = Path(env.get("ATHRBOX_PUBLISH_DIR", "/run/athrBOX-publish"))
-    if not (d / "kuma_probes").is_file():
+    if not (d / "ping_probes").is_file():
         return
     _, cfg = settings(env)
     try:
@@ -484,13 +486,13 @@ def check_probes(env):
     except PublishError:
         return
     stale, total = stale_probes(private, time.time(), probe_stale_limit(cfg))
-    _kuma(env, stale == 0, f"probes ok ({total})" if stale == 0 else f"stale probes: {stale} of {total}", "kuma_probes")
+    _ping(env, stale == 0, f"probes ok ({total})" if stale == 0 else f"stale probes: {stale} of {total}", "ping_probes")
 
 
 def check_config(name, text):
     """Would the code in this image accept `text` as public.toml / terms.json / settings.toml?
-    scripts/sync_publish.sh --apply asks the running publisher before it writes, because this code
-    refuses keys it does not know. settings.toml is checked for the selected driver (github or
+    Run it on a new public.toml / terms.json before deploying it (docs/runbooks/deploy-hub.md), because
+    this code refuses keys it does not know. settings.toml is checked for the selected driver (github or
     cloudflare). Returns one line without names or values (they can be private): "ok",
     "unknown keys: N" or "rejected"."""
     try:
@@ -545,15 +547,15 @@ def main(argv=None, env=os.environ, api=None):
             result = run_once(env, api)
             print(f"publish: {result}", flush=True)
             if result != "disabled":
-                _kuma(env, True, result)
+                _ping(env, True, result)
             rc = 0
         except PublishError as e:
             print(f"publish failed: {e}", file=sys.stderr, flush=True)
-            _kuma(env, False, "failed")
+            _ping(env, False, "failed")
             rc = 1
         except Exception as e:                        # noqa: BLE001  never a traceback with values
             print(f"publish failed ({e.__class__.__name__})", file=sys.stderr, flush=True)
-            _kuma(env, False, "error")
+            _ping(env, False, "error")
             rc = 1
         try:
             check_probes(env)

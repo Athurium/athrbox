@@ -11,18 +11,18 @@ import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 
-from probe import local, logs, state
+from probe import local, logs, report, state
 
 # 2026-11-30T01:02:03.250Z, as the milliseconds the CLI stores
 T = int(datetime(2026, 11, 30, 1, 2, 3, 250_000, tzinfo=timezone.utc).timestamp() * 1000)
 
 
 def msg(mid, ts=T, session="ses_1", typ="assistant", model="muse-ember-1.1-free", inp=1000, out=50,
-        cr=200, cw=30, think=7, tokens=True, data=None):
+        cr=200, cw=30, think=7, tokens=True, data=None, provider="opencode-go"):
     """One session_message row: an assistant message with the JSON the real CLI writes."""
     if data is None:
         d = {"time": {"created": ts}, "agent": "build",
-             "model": {"id": model, "providerID": "opencode-go", "variant": "default"},
+             "model": {"id": model, "providerID": provider, "variant": "default"},
              "content": [], "cost": 0,
              "tokens": {"input": inp, "output": out, "reasoning": think,
                         "cache": {"read": cr, "write": cw}} if tokens else None}
@@ -74,14 +74,55 @@ class OpenCodeTest(unittest.TestCase):
         self.assertEqual(self.scan(path)["rows"], 2)
         r = self.req("o:m1")
         self.assertEqual((r["agent"], r["model"], r["ts"], r["session"], r["cwd"]),
-                         ("opencode", "muse-ember-1.1-free", "2026-11-30T01:02:03.250Z", "ses_1",
+                         ("opencode", "opencode-go/muse-ember-1.1-free", "2026-11-30T01:02:03.250Z", "ses_1",
                           "/tmp/nowhere/proj"))
         self.assertEqual((r["input"], r["output"], r["cache_read"], r["cache_write5m"],
                           r["cache_write1h"], r["reasoning"]), (1000, 50, 200, 30, 0, 7))
-        self.assertIsNone(r["cost"])                                 # muse-ember has no published price
+        self.assertEqual(r["cost"], 0.0)                             # free on both OpenCode providers
         gone = self.req("o:m4")                                      # its session row is gone
         self.assertIsNone(gone["cwd"])
-        self.assertAlmostEqual(gone["cost"], (1000 * 10 + 50 * 50 + 200 * 1.0 + 30 * 12.5) / 1e6)
+        self.assertEqual(gone["model"], "opencode-go/gpt-6-astra")
+        self.assertIsNone(gone["cost"])                              # no opencode-go/gpt-6-astra entry: no bare fallback
+
+    def test_provider_is_stored_locally_and_stripped_in_the_report(self):
+        path = self.root / "opencode.db"
+        tokens = {"inp": 1_000_000, "out": 0, "cr": 0, "cw": 0, "think": 0}
+        oc_db(path, [msg("go", model="glm-5.3", provider="opencode-go", **tokens),
+                     msg("zen", model="glm-5.3", provider="opencode", **tokens),
+                     msg("ali", model="glm-5.3", provider="alibaba-token-plan", **tokens)]).close()
+        self.scan(path)
+        go, zen, ali = self.req("o:go"), self.req("o:zen"), self.req("o:ali")
+        self.assertEqual((go["model"], zen["model"], ali["model"]),
+                         ("opencode-go/glm-5.3", "opencode/glm-5.3", "alibaba-token-plan/glm-5.3"))
+        self.assertAlmostEqual(go["cost"], 1.4)
+        self.assertAlmostEqual(zen["cost"], 0.56)
+        self.assertIsNone(ali["cost"])                               # alibaba-token-plan stays unpriced
+        body = report.usage(self.conn, "A", days=3, now=datetime(2026, 11, 30, 2, 0, tzinfo=timezone.utc))
+        row, = body["usage"]["rows"]
+        self.assertEqual(row["model"], "glm-5.3")                    # report sends only the bare model id
+        self.assertEqual((row["requests"], row["unpricedRequests"]), (3, 1))
+        self.assertAlmostEqual(row["costUsd"], 1.4 + 0.56)
+
+    def test_free_model_is_priced_zero_in_the_report_not_unpriced(self):
+        path = self.root / "opencode.db"
+        oc_db(path, [msg("free")]).close()
+        self.scan(path)
+        body = report.usage(self.conn, "A", days=3, now=datetime(2026, 11, 30, 2, 0, tzinfo=timezone.utc))
+        row, = body["usage"]["rows"]
+        self.assertEqual((row["model"], row["requests"], row["unpricedRequests"], row["costUsd"]),
+                         ("muse-ember-1.1-free", 1, 0, 0.0))
+
+    def test_invalidating_the_db_caches_leaves_transcripts_alone(self):
+        self.conn.execute("INSERT INTO files(path, agent, mtime, size, offset, born, state) "
+                          "VALUES('oc.db', 'opencode', 1, 2, 3, 4, NULL)")
+        self.conn.execute("INSERT INTO files(path, agent, mtime, size, offset, born, state) "
+                          "VALUES('agy.db', 'antigravity', 1, 2, 3, 4, NULL)")
+        self.conn.execute("INSERT INTO files(path, agent, mtime, size, offset, born, state) "
+                          "VALUES('claude.jsonl', 'claude-code', 1, 2, 3, 4, NULL)")
+        self.conn.commit()
+        logs.invalidate_db_caches(self.conn)
+        rows = self.conn.execute("SELECT path FROM files").fetchall()
+        self.assertEqual(rows, [("claude.jsonl",)])
 
     def test_unchanged_database_is_not_read_again_and_a_write_is_read_whole(self):
         path = self.root / "opencode.db"

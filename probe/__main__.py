@@ -24,7 +24,7 @@ Config (TOML, optional; defaults shown):
     author_emails = []                  # only commits by these authors are reported
     git_days = 60
     jobs = []                           # [{name, path, ok = "success regex"}]
-    hub_url = "https://ingest.<domain>"     # Pangolin ingest resource (install-pangolin-newt.md)
+    hub_url = "https://ingest.<domain>"     # Pangolin ingest resource (install-pangolin.md)
     hub_token_file = "~/.athrBOX/hub.token"
     pangolin_token_file = ""                # only when the hub is behind Pangolin: a private file with two
                                              # lines, access-token id then access token; sent as
@@ -70,15 +70,18 @@ def cmd_scan(conn, cfg, args):
     for w in logs.sync_warnings(cfg["claude_roots"] + cfg["codex_roots"] + cfg["antigravity_roots"]
                                 + ([cfg["opencode_db"]] if cfg.get("opencode_db") else [])):
         print("warning:", w, file=sys.stderr)
-    if state.get_meta(conn, "pricing") != pricing.VERSION:
+    pricing_changed = state.get_meta(conn, "pricing") != pricing.VERSION
+    if pricing_changed:
         logs.reprice(conn)
-        state.set_meta(conn, "pricing", pricing.VERSION)
-        conn.commit()
+        logs.invalidate_db_caches(conn)
     t0 = time.time()
     s = logs.scan(conn, cfg["claude_roots"], cfg["codex_roots"],
                   progress=lambda s: print(f"  … {s['read']} files read, {s['bytes'] / 1e9:.2f} GB, {s['rows']} rows",
                                            file=sys.stderr),
                   antigravity_roots=cfg["antigravity_roots"], opencode_db=cfg.get("opencode_db"))
+    if pricing_changed:
+        state.set_meta(conn, "pricing", pricing.VERSION)
+        conn.commit()
     n = conn.execute("SELECT COUNT(*) FROM requests").fetchone()[0]
     print(f"scanned {s['files']} files, read {s['read']} ({s['bytes'] / 1e9:.2f} GB), "
           f"{s['rows']} rows upserted, {n} unique requests, {time.time() - t0:.1f}s")

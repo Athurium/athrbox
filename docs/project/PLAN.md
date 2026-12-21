@@ -15,7 +15,7 @@ Status: the early discussion is closed (2026-11-17), and implementation has begu
 | AI quotas | Claude (7 days / 5 hours), Codex (5 hours / week), Antigravity (5 hours / week) usage percentage and reset time | Claude: `rate_limits` sampled from statusline stdin (`scripts/statusline-tap.sh`); Codex: `rate_limits` in the logs; Antigravity: `quota` from statusline stdin (`scripts/agy-statusline-tap.sh`). OpenCode offers no quota windows, so by design it has no quota card |
 | Agent runtimes | CLI versions, running processes, active session count (Claude Code, Codex, Antigravity, OpenCode) | Each machine's probe |
 | Code activity | GitHub contribution heatmap and commits, Gitea commits, local repos with no remote | GitHub API, Gitea API, the probe scanning git log |
-| Machines and services | CPU / memory / disk / uptime per machine; container state; service availability | Beszel, Uptime Kuma, a read-only Docker API |
+| Machines and services | CPU / memory / disk / uptime per machine; container state | Beszel, Uptimepage, a read-only Docker API |
 | Ops jobs | Last success time of scheduled jobs such as backups | Logs or state files |
 
 Not doing: time-to-first-token latency (the reference site gets it from its own gateway, and we install no gateway), write-type management features.
@@ -23,23 +23,24 @@ Not doing: time-to-first-token latency (the reference site gets it from its own 
 ## 2. Architecture
 
 ```
-Each computer                            Coolify app host (no host ports published)
+Each computer                            Coolify app host (hub on 127.0.0.1:8787)
 ┌────────────────┐  HTTPS via Pangolin   ┌──────────────────────────────────────────┐
 │ probe (Python) │  ──────────────────►  │ AthuriumBox: /ingest → sqlite            │
 │ only, no text  │  link + hub token     │ collectors: GitHub / Gitea / Beszel /    │
-└────────────────┘                       │          Kuma / Docker                   │
+└────────────────┘                       │          Uptimepage / Docker             │
                                          │ private view ◄── Pangolin SSO            │
                                          │ publisher: export → redact → gate → push │
-                                         │ newt site connector · docker-socket-proxy│
+                                         │ docker-proxy (read-only Docker API)      │
                                          └──────────────────────────────────────────┘
                                                            │
-                                         GitHub Pages or Cloudflare Pages (public snapshot, anyone can view)
+                                         Cloudflare Pages (public snapshot, anyone can view);
+                                         GitHub Pages driver also exists
 ```
 
 - **Probe**: Python 3.12 standard library, runs on a schedule on each computer. Reports aggregate numbers only, with no conversation bodies, command lines or absolute paths.
-- **Deploy machine**: the Coolify app host runs four containers via docker compose, all images built from this repo: the `athrBOX` app itself, `publisher` (exports and pushes the public snapshot), `docker-socket-proxy` (allows only listing containers) and `newt` (the Pangolin site connector, outbound connections only). The host opens no ports. The Beszel hub is deployed separately; the hub reads it with a read-only account, and `[beszel.map]` maps Beszel's system names to machines.
-- **Private online view**: Pangolin (with Gerbil) serves `hub.<domain>` over the newt tunnel, protected by SSO; it is therefore reachable from the internet, but you must log in first. `ingest.<domain>` is the machine endpoint, requiring a Pangolin link token plus a per-machine Bearer token. Anonymous access cannot open any page.
-- **Public snapshot**: the reference site's approach — data is inlined into the HTML, and nothing is pushed while the content is unchanged. The two publish drivers share that loop: the default GitHub Pages `gh-pages` driver force-pushes a single commit each time (no old data left in history); the Cloudflare Pages Direct Upload driver instead creates a production deployment, with the custom domain configured in the Cloudflare console.
+- **Deploy machine**: the Coolify app host runs three containers via docker compose, all images built from this repo: the `athrBOX` app itself, `publisher` (exports and pushes the public snapshot) and `docker-proxy` (a read-only Docker API socket proxy that allows only listing containers). The site connector is the Pangolin CLI on the host, not a container. The hub is published only on `127.0.0.1:8787` for the Pangolin CLI; no other host port is opened. The collectors are GitHub, Gitea (optional, not used in the first release), Beszel, Uptimepage and Docker. The Beszel hub is deployed separately; the hub reads it with a read-only account, and `[beszel.map]` maps Beszel's system names to machines.
+- **Private online view**: Pangolin (with Gerbil) serves `hub.<domain>` via the host-side Pangolin CLI, protected by SSO; it is therefore reachable from the internet, but you must log in first. `ingest.<domain>` is the machine endpoint, requiring a Pangolin link token plus a per-machine Bearer token. Anonymous access cannot open any page.
+- **Public snapshot**: the reference site's approach — data is inlined into the HTML, and nothing is pushed while the content is unchanged. The snapshot is published to Cloudflare Pages. The two publish drivers share that loop: the Cloudflare Pages Direct Upload driver creates a production deployment, with the custom domain configured in the Cloudflare console; the GitHub Pages `gh-pages` driver also exists and force-pushes a single commit each time (no old data left in history).
 - **Front end**: a framework-free static page; the private and public views share the same page and only swap the data. The visual is finalized in `design/mockups/c-v6.html` (slate base color); design constraints are in `design/ASCII_STYLE_NOTES.md`.
 
 ## 3. Privacy rules
@@ -91,11 +92,11 @@ Each computer                            Coolify app host (no host ports publish
 | S05 | Probe · local git activity + agent runtimes | Matches a `git log` spot check | none |
 | S06 | Ingest endpoint `/ingest` (one token per machine) | This machine can push; a wrong token is rejected | soft |
 | S07 | Collectors · GitHub + Gitea | Matches the numbers on the web page | none |
-| S08 | Collectors · Beszel + Kuma + Docker | Matches each tool's own panel | none |
+| S08 | Collectors · Beszel + Kuma + Docker (Kuma later replaced by Uptimepage) | Matches each tool's own panel | none |
 | S09 | New panel design: c-v7 → c-v8 (semantic colors, badges) → c-v9 (grouping density, one machine per row, motion) | Approved by the user | Done |
 | S10a | Hub generates page/1: aggregate from sqlite (cut days, merge services, dedup commits by hash), with the private view served by the hub | Real local data renders the c-v9 overview without errors, numbers match the probe's daily | soft |
 | S10b | Formalize the front end in `web/`: 5 pages (Overview / Usage / Code / Machines / Services), hash routing, panel "View all", expandable list rows | Screenshot each page for the user | **hard** (per page) |
-| S10c | i18n: Chinese / Japanese / English, default follows the browser, switchable, `?lang=`; data is not translated | No missing copy on any page in the three languages | soft |
+| S10c | i18n: English only since 2026-12-21 (owner decision; the zh / ja dictionaries and the language menu were removed). Text stays in `web/i18n.js`; data is not translated | Every key used is defined and every defined key is used | soft |
 | S11 | Exporter: redaction + blurred placeholders | The public artifact contains no real private string | soft |
 | S12 | Publish gate + red-team samples (incl.: the public artifact must not reference external fonts / CDNs) | 100% of red-team samples blocked | soft |
 | S13 | Deploy on the deploy machine (compose on Coolify + Pangolin resources, no host ports opened) | `hub.<domain>` reachable via Pangolin SSO, anonymous access refused, no host ports open | **hard** |
@@ -114,8 +115,21 @@ Parallelism: S03–S05, S07–S08 and S09 are independent of each other. S10 dep
 - 2026-11-17: Environment details split out of this file into `.local/`.
 - 2026-11-17: Visual set to c-v9 (grouping density, semantic colors, badges, one machine per row, restrained motion), with a darker base color and translucent panels.
 - 2026-11-17: Following the reference site, build 5 pages (Overview / Usage / Code / Machines / Services), with panels that can "View all" and expandable rows; the UI supports Chinese, Japanese and English. The other 4 pages are built directly on real data and confirmed with the user page by page.
+- 2026-12-20: Uptime Kuma replaced by Uptimepage.
+- 2026-12-20: Compose configured by environment variables in Coolify Raw mode; no Newt container (Pangolin CLI runs on the host); the hub port is loopback-only (`127.0.0.1:8787`).
+- 2026-12-20: Tailscale removed.
+- 2026-12-20: Beszel URL and user given as their own variables (`BESZEL_URL`, `BESZEL_USER`); `[beszel]` is generated by the entrypoint and only `[beszel.map]` stays in `ATHRBOX_HUB_TOML`.
+- 2026-12-20: Per-machine private `location` badge.
+- 2026-12-21: Paseo 0.22 dropped `local-credential`; the probe uses the daemon's owner socket. Antigravity's extra accounts come from the owner's `antigravity-accounts` Paseo plugin, refreshed by hand only.
+- 2026-12-21: Account display codes live in `[accounts]` of the hub config (`C`, `O`, `G1`–`G3`).
+- 2026-12-21: OpenCode Go quota is read by the hub from Go's usage endpoint with a read-only key (`OPENCODE_GO_KEY`), which adds the 5-hour window; Paseo's OpenCode copy is hidden while the key is set.
+- 2026-12-21: Quota UI: the overview shows a strip (accounts at risk open up, calm ones fold into chips, faint cells project the pace to reset, old samples show their age); the Usage page shows a window list beside one chart with the same window on sibling accounts.
+- 2026-12-21: English only (see S10c).
+- 2026-12-21: `main` is production; Coolify builds it and the probe runs it.
 
 ## 7. Handoff (end of session 3, 2026-11-17)
+
+> Historical note: this section describes session 3 (2026-11-17). Current state is in the runbooks and this file's §2.
 
 **A new session reads first**: this file → `docs/project/progress.json` (step status and followups) → `schema/CONTRACT.md` → the last few entries of `design/ASCII_STYLE_NOTES.md` → `.local/HANDOFF.local.md` (environment, credential locations, parallel-division details).
 
