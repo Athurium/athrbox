@@ -73,7 +73,7 @@ def cmd_scan(conn, cfg, args):
     pricing_changed = state.get_meta(conn, "pricing") != pricing.VERSION
     if pricing_changed:
         logs.reprice(conn)
-        logs.invalidate_opencode_cache(conn)
+        logs.invalidate_db_caches(conn)
     t0 = time.time()
     s = logs.scan(conn, cfg["claude_roots"], cfg["codex_roots"],
                   progress=lambda s: print(f"  … {s['read']} files read, {s['bytes'] / 1e9:.2f} GB, {s['rows']} rows",
