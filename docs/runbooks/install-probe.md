@@ -1,28 +1,20 @@
 # Install the probe and its schedule
 
-Machines: the probe runs on the dev box `athr-rp-05` (Linux) for now. The probe reads local Claude Code / Codex / Antigravity / OpenCode logs and git history, builds an aggregate report (numbers and opaque project ids, no prompts or code), and POSTs it to the hub through the Pangolin-exposed ingest resource.
+The probe runs on **athr-rp-05** (Linux, code `rp-05`), where every AI coding agent runs today. It scans local Claude Code / Codex / Antigravity / OpenCode logs and git history, builds an aggregate report (numbers and opaque ids — no prompts or code), and POSTs it to `https://ingest.<domain>`.
 
-Prerequisites: the hub deployed on `athr-rp-03` ([deploy-hub.md](deploy-hub.md)) and its Pangolin resources live ([install-pangolin.md](install-pangolin.md)). Python 3.12 (standard library only; no `pip install`).
+Prerequisites: hub deployed on `athr-rp-03` ([deploy-hub.md](deploy-hub.md)), Pangolin resources live ([install-pangolin.md](install-pangolin.md)), machine `rp-05` registered (`deploy/README.md` section 4), Python 3.12 (stdlib only; no `pip install`).
 
-Which projects and repositories this machine reports is the user's call, project by project (private repositories included or not). **ASK THE USER FIRST** which directories go into `git_roots` and which agent log roots to read.
+**ASK THE USER FIRST** before choosing `git_roots`, agent log roots, or installing the systemd unit.
 
-## 1. Clone and install the pre-commit privacy hook
+## 1. Install the pre-commit privacy hook
 
-`.git/hooks` is not versioned, so every clone needs this once. Without it a commit can leak private names.
-
-```sh
-git clone <REPO_URL> <CLONE_PATH>
-cd <CLONE_PATH>
-```
-
-macOS (create `.git/hooks/pre-commit`, then make it executable):
+`.git/hooks` is not versioned, so install this once on every clone where you commit:
 
 ```sh
 cat > .git/hooks/pre-commit <<'EOF'
 #!/bin/sh
-# athrBOX: refuse to commit when the privacy scan finds anything (scripts/privacy_scan.py), and, when the
-# commit touches web/, when the staged web/ fails scripts/check_web.py or the publish gate would refuse it
-# (scripts/check_web_terms.py; it refreshes the cached private page if the hub answers within 3 s).
+# athrBOX: block commits when scripts/privacy_scan.py finds anything; for web/ changes,
+# also run scripts/check_web.py and scripts/check_web_terms.py on the staged files.
 py=python3
 top="$(git rev-parse --show-toplevel)"
 "$py" "$top/scripts/privacy_scan.py" >&2 || exit $?
@@ -30,8 +22,7 @@ git diff --cached --name-only -- web | grep -q . || exit 0
 tmp="$(mktemp -d)" || exit 2
 trap 'rm -rf "$tmp"' EXIT
 git ls-files -z -- web scripts/check_web.py | xargs -0 git checkout-index --prefix="$tmp/" -- || exit 2
-"$py" "$tmp/scripts/check_web.py" >&2 || exit $?          # the staged web/ (check_web.py reads the web/ beside it)
-# unreachable while privacy_scan needs the list; kept fail-safe
+"$py" "$tmp/scripts/check_web.py" >&2 || exit $?
 if [ ! -f "$top/.local/redact_terms.local.json" ]; then
   echo "athrBOX: web/ word check skipped (no .local/redact_terms.local.json)" >&2
   exit 0
@@ -41,151 +32,157 @@ EOF
 chmod +x .git/hooks/pre-commit
 ```
 
-Windows (Git Bash; the hook runs under Git for Windows' shell): same content, with `py=python` instead of `py=python3` if `python3` is not on the PATH.
-
-When a commit touches `web/`, the hook also runs `scripts/check_web.py` and `scripts/check_web_terms.py` on the staged `web/` files; the second is the publish gate's own word matcher with the real word list, so an edit that would make the gate refuse every publish is caught at commit time (backlog A7). It reads the private page cached at `.local/gate/page.private.json` for the derived names (repository names, commit ids, branch parts); the hook refreshes it when the hub answers within 3 s and otherwise uses the cache; refresh it by hand from a device that can reach the hub with `python3 scripts/check_web_terms.py --refresh` (source: `--source`, else `$ATHRBOX_GATE_SOURCE`, else `hub_url` in `~/.athrBOX/probe.toml` plus `/page.json`). It prints the cache's age and warns above 7 days. Without the cache it checks the word list only and says so. Hits are printed as `web/<file>:<line> term #<n>`, never the word.
-
-The scan needs the private term list `.local/redact_terms.local.json` (git-ignored). The user hands it over separately; place it at that path inside the clone. If it is missing the hook fails closed (exit 2, "setup error") and blocks every commit, which is the intended behaviour.
+Place the user-supplied `.local/redact_terms.local.json` (git-ignored) inside the clone. If it is missing, the hook fails closed (exit 2). For `web/` edits, `scripts/check_web_terms.py` also reads `.local/gate/page.private.json` if present (refresh manually with `python3 scripts/check_web_terms.py --refresh`).
 
 **Verify**
+
 ```sh
 python3 scripts/privacy_scan.py; echo "exit=$?"
 ```
-Expect `exit=0` and no findings. Then `git commit --allow-empty -m "hook check"` runs the hook and succeeds; remove that commit with `git reset --soft HEAD~1`. Repeat on every other clone of this repository on the machine.
 
-## 2. Probe configuration (outside the repository)
+Expect `exit=0` and no hits. Then smoke-test the hook with `git commit --allow-empty -m "hook check"` (it runs the hook and succeeds), and remove the empty commit with `git reset --soft HEAD~1`.
 
-Create `~/.athrBOX/probe.toml` (Windows: `%USERPROFILE%\.athrBOX\probe.toml`). This file is never committed.
+## 2. Create `~/.athrBOX/probe.toml`
+
+This file lives outside the repository and is never committed.
 
 ```toml
-machine = "<MACHINE_CODE>"                  # e.g. athr-rp-05, as assigned in hub.toml [machines]
+machine = "rp-05"
 tz = "Asia/Tokyo"
-account_salt = "<ACCOUNT_SALT>"             # MUST be identical on every machine
-git_roots = ["<PROJECTS_DIR>"]              # directories whose subfolders are repositories
-author_emails = ["<AUTHOR_EMAIL>"]
-hub_url = "https://ingest.<DOMAIN>"        # the Pangolin ingest resource
+account_salt = "<ACCOUNT_SALT>"
+codex_roots = []                                   # empty when Codex is not used
+antigravity_roots = [
+  "~/.gemini/antigravity-cli/conversations",
+  "~/.paseo-agy-acp/account-2/antigravity-cli/conversations",
+  "~/.paseo-agy-acp/account-3/antigravity-cli/conversations",
+]
+git_roots = ["<PROJECTS_DIR>"]                     # dirs whose direct subfolders are repos (one level)
+author_emails = ["<AUTHOR_EMAIL>"]                 # filter only: only these commits count; never sent
+hub_url = "https://ingest.<domain>"
 hub_token_file = "~/.athrBOX/hub.token"
-pangolin_token_file = "~/.athrBOX/pangolin.tokens"   # two private lines: access-token id, access token
-                                           # (skip this key when the hub is NOT behind Pangolin)
-hub_token_file = "~/.athrBOX/hub.token"
-# claude_roots / codex_roots / antigravity_roots default to ~/.claude/projects, ~/.codex/sessions
-# and ~/.gemini/antigravity-cli/conversations; opencode_db defaults to
-# ~/.local/share/opencode/opencode.db (one SQLite database for every OpenCode session)
-# paseo_home = "~/.paseo"                   # Paseo's cached quota reports; "" turns the collector off
+pangolin_token_file = "~/.athrBOX/pangolin.tokens" # two lines: token id, then token
+# claude_roots defaults to ["~/.claude/projects"]
+# opencode_db defaults to "~/.local/share/opencode/opencode.db"
+# paseo_home defaults to "~/.paseo" (set "" to disable)
 ```
 
-`account_salt` is a random string chosen once by the user and handed over separately. If two machines use different salts, the same project gets different ids on the hub and usage is split. Check by comparing the salt with the user, not by looking it up in the repository (it is not there).
+Notes:
+
+- **`account_salt`:** a secret random string chosen once by the user. It **only** hashes AI subscription account ids into codes like `a_xxxxxxxx` (`probe/quota.py` `account_code`). It does **not** affect project ids (those are unsalted hashes of the normalized git remote, `probe/projects.py`). Keep `account_salt` identical on every probe machine so one account stays one account.
+- **Multiple Antigravity accounts (`rp-05`):** list one directory per `GEMINI_HOME` in `antigravity_roots`. Usage from all three adds up under the single agent `antigravity`; quota would be per account (one account code each) once the Paseo credential issue below is fixed.
 
 **Verify**
+
 ```sh
 python3 -m probe --config ~/.athrBOX/probe.toml scan
 ```
-Expect a line like `scanned N files, read M (... GB), ... rows upserted, ... unique requests`. The first scan can take a while; later ones take seconds.
 
-## 3. Hub token handover
+Expect `scanned N files, read M (... GB), ... rows upserted, ... unique requests, ...s`.
 
-The hub prints one token per machine when the user (or the deploy agent) registers it: `deploy/README.md` section 3. The user gives it to you directly, outside the repository and outside any logged channel.
+## 3. Write the token files
 
-The token must not appear on a command line (it would land in shell history and process listings). Type or paste it at a silent prompt.
+Never pass tokens on a command line or paste them into chat. Use hidden prompts (`mode 600`):
 
-macOS:
 ```sh
 umask 077; mkdir -p ~/.athrBOX
+
 printf 'Hub token: '; stty -echo; read -r T; stty echo; echo
 printf '%s' "$T" > ~/.athrBOX/hub.token; unset T
 chmod 600 ~/.athrBOX/hub.token
-```
-Windows (PowerShell):
-```powershell
-New-Item -ItemType Directory -Force "$HOME\.athrBOX" | Out-Null
-$s = Read-Host 'Hub token' -AsSecureString
-$t = [System.Net.NetworkCredential]::new('', $s).Password
-Set-Content -NoNewline -Path "$HOME\.athrBOX\hub.token" -Value $t
-Remove-Variable t, s
-icacls "$HOME\.athrBOX\hub.token" /inheritance:r /grant:r "$($env:USERNAME):(R,W)"
+
+printf 'Pangolin token id: '; stty -echo; read -r PID; stty echo; echo
+printf 'Pangolin token: '; stty -echo; read -r PTK; stty echo; echo
+printf '%s\n%s\n' "$PID" "$PTK" > ~/.athrBOX/pangolin.tokens; unset PID PTK
+chmod 600 ~/.athrBOX/pangolin.tokens
 ```
 
 **Verify**
+
 ```sh
 python3 -m probe --config ~/.athrBOX/probe.toml push
 ```
-Expect `pushed: {"ok": true, ...}`. `hub refused (401)` = wrong token or machine id mismatch; `hub refused (400)` mentions the cause (for example a machine code that differs from the one the token is bound to); `hub unreachable` or a Pangolin login page instead of JSON = site or resource problem, go back to [install-pangolin.md](install-pangolin.md).
 
-Optional, macOS only: the Claude Code quota samples come from `scripts/statusline-tap.sh` wrapped around the statusline command and configured via `claude_quota_samples`. That edits `~/.claude/settings.json`: **ASK THE USER FIRST**, back the file up, and describe the rollback.
+Expect `pushed: {"ok": true, ...}`.
 
-Optional, macOS / Linux: Antigravity's quota windows and plan come the same way from `scripts/agy-statusline-tap.sh` (needs `jq` and `shasum` or `sha256sum`). Copy it next to the CLI config, wrap `statusLine.command` in `~/.gemini/antigravity-cli/settings.json` as `ATHRBOX_DATA=<dir> sh <copy of the tap> <original command>`, and set `antigravity_quota_samples = ["<dir>/antigravity_quota.jsonl"]`. Same rule: **ASK THE USER FIRST**, back the file up, rollback = restore the backup. The tap writes a sha256 of the login e-mail, never the e-mail. The new account's hash shows up as an `unnamed-account` warning on the private page; give it a code in hub `[accounts]` and in the public `codes`.
+- `hub refused (401)` — wrong hub Bearer token, wrong Pangolin token id/token, or Basic Header Auth enabled on the Pangolin resource.
+- `hub refused (400)` — report validation error (message names the cause).
+- `hub unreachable` or HTML login page instead of JSON — Pangolin site or resource issue ([install-pangolin.md](install-pangolin.md)).
 
-OpenCode's quota windows (rolling 5-hour, weekly, monthly) and its plan come from Paseo, not from a tap: Paseo polls the vendor usage endpoint and caches the answer, and the probe reads that cache over Paseo's local WebSocket. Nothing to configure when Paseo runs on the same machine under `~/.paseo`; the collector is on by default and asks Paseo for no refresh, so it never causes a vendor API call and never touches vendor credentials. Set `paseo_home = ""` to turn it off, or `paseo_home = "<dir>"` when Paseo's home is elsewhere (`paseo_url` only when the daemon listens on another port). A machine without Paseo needs nothing: a missing home directory is silent. Verify with `python3 -m probe --config ~/.athrBOX/probe.toml report | python3 -c 'import json,sys; print(len(json.load(sys.stdin)["quota"]))'` — an OpenCode account with its `7d`/`30d` windows appears; a report whose cache Paseo has not refreshed for over an hour is skipped with a warning, as is any Paseo source that is not one of the four agents. The new account's hash shows up as an `unnamed-account` warning on the private page until it gets a code in hub `[accounts]` and the public `codes`.
+Optional: `hub_alert_url_file = "~/.athrBOX/alert.url"` (an `https://` ntfy-style topic URL, mode `600`) and `hub_alert_after = 2` send an alert when `--every` fails to reach the hub (exit `75`) repeatedly. **ASK THE USER FIRST** before sending to an external notifier.
 
-The Claude and Antigravity taps above stay as they are: Paseo's samples sit beside them and the newer one wins per window.
+Optional taps (edit agent `settings.json` — **ASK THE USER FIRST** and back up the file; both need `jq`): `scripts/statusline-tap.sh` (`claude_quota_samples`) and `scripts/agy-statusline-tap.sh` (`antigravity_quota_samples`, also needs `sha256sum`/`shasum`).
 
-## 4. Schedule: every 15 minutes
+## 4. Schedule on Linux (systemd)
 
-### macOS (launchd)
-
-**ASK THE USER FIRST** (creates a login item). The probe stays running and pushes every 900 s itself (`push --every 900`, one fresh push process per cycle); launchd only keeps it alive (`KeepAlive`). Do not use launchd's `StartInterval` timer: on the dev Mac it stopped firing for about 38 hours while the job still looked loaded. Create `~/Library/LaunchAgents/athrBOX.probe.plist`:
-
-```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-  <key>Label</key><string>athrBOX.probe</string>
-  <key>ProgramArguments</key><array>
-    <string><PYTHON3_ABSOLUTE_PATH></string><string>-m</string><string>probe</string>
-    <string>--config</string><string><HOME_DIR>/.athrBOX/probe.toml</string><string>push</string>
-    <string>--every</string><string>900</string>
-  </array>
-  <key>WorkingDirectory</key><string><CLONE_PATH></string>
-  <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><true/>
-  <key>StandardOutPath</key><string><HOME_DIR>/.athrBOX/probe.log</string>
-  <key>StandardErrorPath</key><string><HOME_DIR>/.athrBOX/probe.log</string>
-</dict></plist>
-```
-launchd does not expand `~`, so write absolute paths in this file (it lives outside the repository). Replacing an older `StartInterval` agent (or a hand-written loop script): run the `bootout` below first, then rewrite the file. Then:
+**ASK THE USER FIRST.** Keep a dedicated detached worktree at `~/.athrBOX/app` so everyday edits do not break the running probe:
 
 ```sh
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/athrBOX.probe.plist
+git worktree add --detach ~/.athrBOX/app origin/dev
 ```
-**Verify**
+
+Create `/etc/systemd/system/athrbox-probe.service` (assumes the `root` user with paths under `/root`; adapt the paths and add `User=` for another user):
+
+```ini
+[Unit]
+Description=AthuriumBox probe
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=/root/.athrBOX/app
+ExecStart=/usr/bin/python3 -m probe --config /root/.athrBOX/probe.toml push --every 900
+Restart=always
+RestartSec=60
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Enable and start:
+
 ```sh
-launchctl print gui/$(id -u)/athrBOX.probe | grep -E 'state|last exit'
-tail -n 3 ~/.athrBOX/probe.log
+systemctl daemon-reload
+systemctl enable --now athrbox-probe
 ```
-Expect `state = running`, `last exit code = (never exited)` (the loop does not exit; a failed push is logged and retried 900 s later) and a `pushed:` line in the log within a minute, then one every 15 minutes. The loop starts each push as a new process, so a `git pull` in the clone takes effect from the next push without a restart. Remove: `launchctl bootout gui/$(id -u)/athrBOX.probe`.
 
-**Optional: alert when the hub is unreachable** (`--every` only; **ASK THE USER FIRST**, it sends to a third-party service). The hub's monitor runs on the hub's own VM, so it cannot report that VM being down; a resident probe on another machine can. The user puts the full topic URL of their ntfy-style notifier (the same one the monitor uses) into a private file, `chmod 600`, and the agent adds to `probe.toml`:
-```toml
-hub_alert_url_file = "~/.athrBOX/alert.url"
-hub_alert_after = 2                         # pushes in a row that cannot reach the hub (2 x 900 s = 30 min)
-```
-After that many pushes in a row exit with code 75 ("hub unreachable" / "hub connection failed") the loop POSTs one alert, and one "reachable again" at the first push that reaches the hub (exit 0, or 4 when the hub refused the report). Any other exit (a crash) leaves the count as it is. The message names only the machine code and the duration. The URL must be `https://`. "Unreachable" is seen from this machine: enable it on an always-on machine with a steady Tailscale connection, and on an alert check this machine's Tailscale first. The loop reads this setting when it starts: `launchctl kickstart -k gui/$(id -u)/athrBOX.probe` after changing it. A missing or unreadable file only turns the alert off (`hub alert off: ...` in the log). Enable it on one machine only, or each one alerts.
-
-### Windows (Task Scheduler)
-
-**ASK THE USER FIRST**. In PowerShell, as the normal user (no admin needed):
-
-```powershell
-$py  = "<PYTHON_DIR>\pythonw.exe"      # pythonw: no console window every 15 minutes
-$cfg = "$HOME\.athrBOX\probe.toml"
-$act = New-ScheduledTaskAction -Execute $py -Argument "-m probe --config `"$cfg`" push" -WorkingDirectory "<CLONE_PATH>"
-$trg = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 15)
-$set = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 10)
-Register-ScheduledTask -TaskName "athrBOX-probe" -Action $act -Trigger $trg -Settings $set
-```
 **Verify**
-```powershell
-Start-ScheduledTask -TaskName "athrBOX-probe"; Start-Sleep 30
-Get-ScheduledTaskInfo -TaskName "athrBOX-probe" | Select-Object LastRunTime, LastTaskResult
+
+```sh
+systemctl status athrbox-probe
+journalctl -u athrbox-probe -n 20 --no-pager
 ```
-Expect `LastTaskResult` 0 (75 = could not reach the hub, 4 = the hub refused the report). Under `pythonw.exe` there is no console: the probe appends its output to `%USERPROFILE%\.athrBOX\probe.log` (rotated at 1 MB); check there, or run the push command by hand once with `python.exe` (step 3). An existing task that still uses `python.exe` flashes a console window on every run: re-register it with `pythonw.exe` from the same directory. The probe starts `git` with `CREATE_NO_WINDOW`, so those child processes open no window either. Remove: `Unregister-ScheduledTask -TaskName athrBOX-probe -Confirm:$false`.
 
-## 5. End check
+Expect `active (running)` and a `pushed: {"ok": true, ...}` line every 15 minutes.
 
-On the hub side the machine's `last_report` moves forward every 15 minutes. From the deploy VM:
+**Update the probe:**
+
+```sh
+git -C ~/.athrBOX/app fetch && git -C ~/.athrBOX/app checkout --detach origin/dev && systemctl restart athrbox-probe
+```
+
+## 5. Hub-side check and rebaseline
+
+On `athr-rp-03`, confirm `last_report` advances every 15 minutes:
+
 ```sh
 docker exec athrBOX python -c "import sqlite3,time;c=sqlite3.connect('/data/hub.sqlite');print([(m,None if t is None else round(time.time()-t)) for m,t in c.execute('select id,last_report from machines')])"
 ```
-Expect each registered machine with an age below about 1000 seconds. `None` means that machine has never reported (go back to step 3 for it).
 
-If a machine's history legitimately shrinks (for example logs were cleaned), the hub refuses the report; the user decides, then runs `python -m hub --config ... machine rebaseline <ID>` on the hub and pushes with `--rebaseline`.
+Expect an age below ~1000 seconds for `rp-05`. (`None` = never reported.)
+
+If history legitimately shrinks (for example logs were cleaned), run on `athr-rp-03`:
+
+```sh
+docker exec athrBOX athrBOX-entrypoint machine rebaseline rp-05
+```
+
+then push once with `--rebaseline` on `athr-rp-05` within 1 hour:
+
+```sh
+python3 -m probe --config ~/.athrBOX/probe.toml push --rebaseline
+```
+
+## Known issues
+
+- **Paseo 0.22.0 credential file:** Paseo 0.22.0 does not write `~/.paseo/local-credential`, so the probe's Paseo quota collector reports nothing and logs `warning: paseo: no local credential (the daemon is not running?)`. OpenCode and Paseo-sourced Antigravity quota stay empty until fixed in Paseo or the probe.
+- **Unpriced models:** OpenCode models absent from `probe/pricing.json` show as `unpriced-model` warnings on the dashboard by design.
