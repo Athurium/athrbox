@@ -225,6 +225,24 @@ class ProbeTest(unittest.TestCase):
         self.assertEqual(self.req("g:r-1")["model"], "gemini-4-neon")
         self.assertIsNone(self.req("g:r-2"))
 
+    def test_antigravity_claude_effort_levels_and_aliases_are_priced(self):
+        (self.root / "agy").mkdir()
+        t = int(datetime(2026, 12, 21, 1, 0, tzinfo=timezone.utc).timestamp())
+        names = {"r-0": ("claude-opus-5-5-high", "claude-opus-5-5"),
+                 "r-1": ("claude-sonnet-5-5-medium", "claude-sonnet-5-5"),
+                 "r-2": ("gemini-pro-orchestrator-neon", "gemini-pro-orchestrator-neon"),
+                 "r-3": ("gemini-4-helium", "gemini-4-helium"),
+                 "r-4": ("gemini-4-neon-high", "gemini-4-neon-high")}      # only Claude ids lose a suffix
+        db = agy_db(self.root / "agy" / "s.db", [agy_gen(rid, 0, name=n) for rid, (n, _) in names.items()], {0: t})
+        db.close()
+        self.agy_scan()
+        for rid, (_, model) in names.items():
+            self.assertEqual(self.req("g:" + rid)["model"], model)
+        for rid in ("r-0", "r-1", "r-2", "r-3"):
+            self.assertIsNotNone(self.req("g:" + rid)["cost"], rid)
+        self.assertAlmostEqual(self.req("g:r-2")["cost"], (1000 * 3 + 300 * 15 + 5000 * 0.15) / 1e6)
+        self.assertIsNone(self.req("g:r-4")["cost"])
+
     def test_antigravity_reads_the_log_of_a_live_database_and_leaves_its_folder_alone(self):
         (self.root / "agy").mkdir()
         t = int(datetime(2026, 11, 30, 1, 0, tzinfo=timezone.utc).timestamp())
