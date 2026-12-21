@@ -106,10 +106,10 @@ tests/     unit tests and red-team samples
 
 ## Credits
 
-Forked from [glassbox](https://github.com/hakupao/glassbox).
+AthuriumBox is built on [glassbox](https://github.com/hakupao/glassbox) by hakupao (MIT). It has since been reworked for its own deployment: Coolify and Pangolin instead of a tailnet, Beszel and Uptimepage monitoring, Paseo and OpenCode Go quota sources, multi-account quota, its own pricing tables and a new quota UI. A large share of the code is still glassbox's, and its copyright notice stays in [LICENSE](LICENSE).
 
 glassbox took the idea of one private dashboard plus a sanitized public snapshot on GitHub Pages from [iamcheyan/svc-dashboard](https://github.com/iamcheyan/svc-dashboard).
 
 ## License
 
-[MIT](LICENSE). Background templates 10-20 are adapted from [ascii.rest](https://github.com/bas3line/ascii) (MIT, © 2026 bas3line); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[MIT](LICENSE), © 2026 Athurium and © 2026 hakupao (glassbox). Background templates 10-20 are adapted from [ascii.rest](https://github.com/bas3line/ascii) (MIT, © 2026 bas3line); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
