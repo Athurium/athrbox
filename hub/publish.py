@@ -308,6 +308,17 @@ def _note_code_words(n):
     _CODE_WORDS_SEEN[0] = n
 
 
+_WORD_ONLY_SEEN = [None]           # last A9c count logged by this process
+
+
+def _note_word_only(n):
+    """A9c review L2: how many private names are matched as whole words only inside verbatim web/ code (a count only),
+    at start when there are any and whenever the count changes."""
+    if n != _WORD_ONLY_SEEN[0] and (n or _WORD_ONLY_SEEN[0] is not None):
+        print(f"publish gate: {n} private name(s) matched as whole words only inside web/ code (A9c)", flush=True)
+    _WORD_ONLY_SEEN[0] = n
+
+
 def build(private, publish_dir, cname=None):
     """Export + gate. Returns {name: bytes} for exactly the files that passed the gate. The terms and
     config are read once; export and gate both work from those same bytes. `cname` adds the GitHub
@@ -338,6 +349,7 @@ def build(private, publish_dir, cname=None):
         except Exception as e:                        # noqa: BLE001  setup errors: fail closed
             raise PublishError(f"gate setup failed ({e.__class__.__name__})") from None
         _note_code_words(len(gate.code_ok))
+        _note_word_only(len(getattr(gate, "code_word", ())))
     if problems:
         # The gate's own messages hide private values (ordinals only), so they are safe to log.
         for p in problems[:20]:
