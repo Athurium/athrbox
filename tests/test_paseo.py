@@ -291,6 +291,16 @@ class PaseoTest(unittest.TestCase):
         self.assertEqual(len(self.warnings), 1)
         self.assertIn("cannot reach", self.warnings[0])
 
+    def test_extra_antigravity_accounts_are_antigravity_accounts_of_their_own(self):
+        (samples, _plans), _d = self.run_daemon(happy([
+            report("antigravity", [("gemini-weekly", 10, "2030-01-04T00:00:00Z")], account="k1"),
+            report("antigravity-accounts", [("gemini-weekly", 20, "2030-01-04T00:00:00Z")], account="k2"),
+            report("antigravity-accounts", [("gemini-5h", 30, "2030-01-01T01:00:00Z")], account="k3")]))
+        self.assertEqual(sorted((a, w, p) for _x, a, w, p, _r, _s in samples),
+                         [("antigravity", "5h", 30.0), ("antigravity", "7d", 10.0), ("antigravity", "7d", 20.0)])
+        self.assertEqual(len({x[0] for x in samples}), 3)                   # three accounts, not one
+        self.assertFalse(any("antigravity-accounts" in w for w in self.warnings), self.warnings)
+
     def test_unknown_source_is_skipped_and_never_fatal(self):
         (samples, _plans), _d = self.run_daemon(happy([
             report("copilot", [("premium_interactions", 0, "2030-02-01T00:00:00Z")]),
