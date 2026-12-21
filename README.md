@@ -40,7 +40,7 @@ The screenshots still show upstream glassbox's demo snapshot. Retake them with `
 ## How it works
 
 ```
- each computer                        athr-rp-03 (Coolify, loopback port only)
+ each computer                        app host (Coolify, loopback port only)
 ┌───────────────┐  HTTPS via Pangolin ┌────────────────────────────────────────────┐
 │ probe         │ ──────────────────► │ hub: /ingest → SQLite                       │
 │ aggregates    │  link + hub token   │      collectors: Beszel · Uptimepage ·      │
@@ -53,8 +53,8 @@ The screenshots still show upstream glassbox's demo snapshot. Retake them with `
                                          Cloudflare Pages (public snapshot)
 ```
 
-- **Probe** (`probe/`): Python 3.12 standard library, runs every 15 minutes on each computer (launchd or Task Scheduler; today the Linux dev box `athr-rp-05`). It reads the local Claude Code, Codex, Antigravity and OpenCode history and git, and sends aggregate numbers only: no prompts, no command lines, no absolute paths. Its config can name a `pangolin_token_file` for the ingest resource's access-token headers.
-- **Hub** (`hub/`): the stack is three containers on the Coolify app host `athr-rp-03` — the hub, the publisher and a read-only Docker socket proxy. The hub is published on the host's loopback only. The private view is internet-reachable only through the SSO-protected `hub.<domain>` resource that Pangolin (with Gerbil, on `athr-rp-01`) serves through the Pangolin CLI on the app host; `ingest.<domain>` is the separate endpoint for probes.
+- **Probe** (`probe/`): Python 3.12 standard library, runs every 15 minutes on each computer (launchd or Task Scheduler; today one Linux machine, `<probe-host>`). It reads the local Claude Code, Codex, Antigravity and OpenCode history and git, and sends aggregate numbers only: no prompts, no command lines, no absolute paths. Its config can name a `pangolin_token_file` for the ingest resource's access-token headers.
+- **Hub** (`hub/`): the stack is three containers on a Coolify app host (`<app-host>`) — the hub, the publisher and a read-only Docker socket proxy. The hub is published on the host's loopback only. The private view is internet-reachable only through the SSO-protected `hub.<domain>` resource that Pangolin (with Gerbil, on `<pangolin-host>`) serves through the Pangolin CLI on the app host; `ingest.<domain>` is the separate endpoint for probes.
 - **Publisher** (`hub/publish.py`): on a schedule (hourly by default, 10 minutes at the least) it rebuilds the public page from a field allowlist, runs the publish gate (`scripts/verify_public.py`) on exactly the files it is about to push, and uploads it to Cloudflare Pages (Direct Upload), with the custom domain set in the Cloudflare dashboard. It stays off until `CLOUDFLARE_TOKEN` is set. The code also has a GitHub `gh-pages` driver, which the compose file does not wire.
 - **Alerts** (optional): the publisher pings [Uptimepage](https://uptimepage.dev) heartbeat monitors when publishing fails or a machine's probe stops reporting. The same service supplies the uptime monitors on the Services page.
 - **Page** (`web/`): framework-free static HTML. The private and public views are the same page with different data, inlined into one file.
@@ -73,7 +73,7 @@ The private view is not redacted and has no login of its own: the only way in fr
 |---|---|
 | Hub on a Coolify host, behind Pangolin | [`deploy/README.md`](deploy/README.md), [`docs/runbooks/deploy-hub.md`](docs/runbooks/deploy-hub.md) |
 | Pangolin CLI site and the two public resources | [`docs/runbooks/install-pangolin.md`](docs/runbooks/install-pangolin.md) |
-| Probe and its schedule (today: `athr-rp-05`) | [`docs/runbooks/install-probe.md`](docs/runbooks/install-probe.md) |
+| Probe and its schedule (today: `<probe-host>`) | [`docs/runbooks/install-probe.md`](docs/runbooks/install-probe.md) |
 | Beszel agent for machine stats | [`docs/runbooks/install-beszel-agent.md`](docs/runbooks/install-beszel-agent.md) |
 | Public snapshot settings | [`docs/public.example.toml`](docs/public.example.toml) |
 | Cloudflare Pages Direct Upload | [`docs/runbooks/publish-cloudflare.md`](docs/runbooks/publish-cloudflare.md) |
@@ -106,10 +106,10 @@ tests/     unit tests and red-team samples
 
 ## Credits
 
-Forked from [glassbox](https://github.com/hakupao/glassbox).
+AthuriumBox is built on [glassbox](https://github.com/hakupao/glassbox) by hakupao (MIT). It has since been reworked for its own deployment: Coolify and Pangolin instead of a tailnet, Beszel and Uptimepage monitoring, Paseo and OpenCode Go quota sources, multi-account quota, its own pricing tables and a new quota UI. A large share of the code is still glassbox's, and its copyright notice stays in [LICENSE](LICENSE).
 
 glassbox took the idea of one private dashboard plus a sanitized public snapshot on GitHub Pages from [iamcheyan/svc-dashboard](https://github.com/iamcheyan/svc-dashboard).
 
 ## License
 
-[MIT](LICENSE). Background templates 10-20 are adapted from [ascii.rest](https://github.com/bas3line/ascii) (MIT, © 2026 bas3line); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[MIT](LICENSE), © 2026 Athurium and © 2026 hakupao (glassbox). Background templates 10-20 are adapted from [ascii.rest](https://github.com/bas3line/ascii) (MIT, © 2026 bas3line); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

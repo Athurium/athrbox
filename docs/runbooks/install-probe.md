@@ -1,8 +1,8 @@
 # Install the probe and its schedule
 
-The probe runs on **athr-rp-05** (Linux, code `rp-05`), where every AI coding agent runs today. It scans local Claude Code / Codex / Antigravity / OpenCode logs and git history, builds an aggregate report (numbers and opaque ids — no prompts or code), and POSTs it to `https://ingest.<domain>`.
+The probe runs on **`<probe-host>`** (Linux, code `rp-05`), where every AI coding agent runs today. It scans local Claude Code / Codex / Antigravity / OpenCode logs and git history, builds an aggregate report (numbers and opaque ids — no prompts or code), and POSTs it to `https://ingest.<domain>`.
 
-Prerequisites: hub deployed on `athr-rp-03` ([deploy-hub.md](deploy-hub.md)), Pangolin resources live ([install-pangolin.md](install-pangolin.md)), machine `rp-05` registered (`deploy/README.md` section 4), Python 3.12 (stdlib only; no `pip install`).
+Prerequisites: hub deployed on `<app-host>` ([deploy-hub.md](deploy-hub.md)), Pangolin resources live ([install-pangolin.md](install-pangolin.md)), machine `rp-05` registered (`deploy/README.md` section 4), Python 3.12 (stdlib only; no `pip install`).
 
 **ASK THE USER FIRST** before choosing `git_roots`, agent log roots, or installing the systemd unit.
 
@@ -173,7 +173,7 @@ git -C ~/.athrBOX/app fetch && git -C ~/.athrBOX/app checkout --detach origin/ma
 
 ## 5. Hub-side check and rebaseline
 
-On `athr-rp-03`, confirm `last_report` advances every 15 minutes:
+On `<app-host>`, confirm `last_report` advances every 15 minutes:
 
 ```sh
 docker exec athrBOX python -c "import sqlite3,time;c=sqlite3.connect('/data/hub.sqlite');print([(m,None if t is None else round(time.time()-t)) for m,t in c.execute('select id,last_report from machines')])"
@@ -181,13 +181,13 @@ docker exec athrBOX python -c "import sqlite3,time;c=sqlite3.connect('/data/hub.
 
 Expect an age below ~1000 seconds for `rp-05`. (`None` = never reported.)
 
-If history legitimately shrinks (for example logs were cleaned), run on `athr-rp-03`:
+If history legitimately shrinks (for example logs were cleaned), run on `<app-host>`:
 
 ```sh
 docker exec athrBOX athrBOX-entrypoint machine rebaseline rp-05
 ```
 
-then push once with `--rebaseline` on `athr-rp-05` within 1 hour:
+then push once with `--rebaseline` on `<probe-host>` within 1 hour:
 
 ```sh
 python3 -m probe --config ~/.athrBOX/probe.toml push --rebaseline
