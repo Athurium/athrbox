@@ -10,8 +10,8 @@ keep it private by default, and run the tests.
 
 | Path | What |
 |---|---|
-| `hub/` | Server + collectors (GitHub/Gitea/Beszel/Uptimepage/Docker) + exporter/publisher. Runs as uid 10001 (hub) / 10002 (publisher). |
-| `probe/` | Stdlib-only scanner that runs on each machine every 15 min and POSTs to the hub. |
+| `hub/` | Server + collectors (GitHub/Gitea/Beszel/Uptimepage/Docker/OpenCode Go) + exporter/publisher. Runs as uid 10001 (hub) / 10002 (publisher). |
+| `probe/` | Stdlib-only scanner that runs every 15 min and POSTs to the hub. Today only on `athr-rp-05`, where every agent runs. |
 | `web/` | Vanilla-JS single-page dashboard (no build step); interface text is English only, in `web/i18n.js`. |
 | `schema/` | `CONTRACT.md` (normative data contract) + `public_fields.json` (public allowlist) + examples. |
 | `deploy/` | Image, entrypoint and example config for `docker-compose.yaml` (`athrBOX` + `publisher` + `docker-proxy`); the only published port is loopback. |
@@ -20,7 +20,7 @@ keep it private by default, and run the tests.
 | `design/` | Historical mockup/style exploration — leave as artifacts. |
 | `tests/` | stdlib `unittest`, includes `tests/redteam/` fixtures that assert the publish gate refuses bad snapshots. |
 
-Branches: `main` is released; changes reach `dev` through a pull request.
+Branches: `main` is production (Coolify builds it; the probe on rp-05 runs it). Changes reach `dev` through a pull request, and `dev` reaches `main` through a release pull request.
 
 ## Hard rules
 
@@ -93,7 +93,9 @@ without flagging the deviation in its report.
   is a detector, not a stray.
 - Beszel is the operator's existing hub (read-only PocketBase account); this repo
   never installs its own agent.
-- Machine inventory lives in the runbooks (`athr-rp-01…07D`); the dated journal in
+- Machine inventory lives in the runbooks (host names `athr-rp-01…07D`, page codes `pc-01`, `rp-01…07`
+  without suffixes; providers and locations stay in `.local/`); the dated journal in
   `docs/project/` may contradict it — the journal wins for history, runbooks win
   for current state.
-- `git remote`: `origin` = this fork (Athurium/athrbox), `upstream` = glassbox.
+- `git remote`: `origin` = this fork (Athurium/athrbox, public). Upstream glassbox is not a remote here;
+  read it with `gh api repos/hakupao/glassbox/...`.

@@ -21,6 +21,7 @@ Runs on **athr-rp-03** via Coolify.
 | Build pack | Docker Compose |
 | Base directory | `/` |
 | Compose file | `/docker-compose.yaml` |
+| Git branch | `main` (production; `dev` is integration only) |
 | **Raw** compose mode | **On (required)** |
 | Domains | none |
 
@@ -42,6 +43,7 @@ Without Coolify: `cp .env.example .env`, fill it in, `docker compose up -d --bui
 | `ATHRBOX_HUB_TOML` | multiline collector and machine settings (see [`hub.example.toml`](hub.example.toml)). Empty = no data sources |
 | `BESZEL_URL`, `BESZEL_USER`, `BESZEL_PASSWORD` | Beszel hub URL, read-only PocketBase account login e-mail, and password. `BESZEL_URL` and `BESZEL_USER` allow only letters, digits and `. : / @ _ + -`. The entrypoint writes `[beszel]` itself — put only `[beszel.map]` in `ATHRBOX_HUB_TOML` (adding `[beszel]` there creates a duplicate TOML table and the hub crash-loops). |
 | `UPTIMEPAGE_TOKEN` | API key with scope `targets:read` only |
+| `OPENCODE_GO_KEY` | optional. An OpenCode console key (the **Read only** preset is enough); the hub then reads OpenCode Go's 5-hour, weekly and monthly quota itself every collect run, and the page hides the OpenCode windows Paseo relays. Hub service only |
 | `GITHUB_TOKEN`, `GITEA_MAIN_TOKEN` | read-only tokens for git sources you configure |
 | `CLOUDFLARE_*`, `ATHRBOX_PUBLIC_TOML`, `ATHRBOX_TERMS_JSON` | public snapshot: [`publish-cloudflare.md`](../docs/runbooks/publish-cloudflare.md) |
 | `ATHRBOX_PING_PUBLISH`, `ATHRBOX_PING_PROBES` | optional Uptimepage heartbeat ping URLs (section 6) |
@@ -68,6 +70,8 @@ The entrypoint prepends `db`, `host`, `port`, `tz` and appends `[beszel]` (when 
   - Machine codes themselves appear in the public snapshot (list them in `codes` in `ATHRBOX_PUBLIC_TOML`).
 - `[uptimepage]` — `token_env = "UPTIMEPAGE_TOKEN"`, `machine = "rp-03"` (optional `org` if the key is not bound to one org, optional `url` to override `https://app.uptimepage.dev`). The hub itself only reads (`targets:read`). Monitors are created in the Uptimepage account; when calling `POST /api/v1/targets`, the `http` `check` object requires all fields including `headers`, `body`, `expected_body_contains`, `verify_tls`, `basic_auth`, `bearer_token` and `ip_version` (verified on 2026-12-20 when creating a monitor).
 - `[docker]` — `url = "http://docker-proxy:2375"`, `machine = "rp-03"`.
+- `[accounts]` — display codes for AI subscription accounts: `"<account id>" = "<CODE>"`. Account ids are the opaque `a_xxxxxxxx` hashes the probe sends (and `a_opencode_go` for the hub's own OpenCode source); the page shows the code instead and warns about accounts without one. Production uses `C` (Claude), `O` (OpenCode), `G1`–`G3` (Antigravity).
+- `[opencode_go]` — optional `key_env` to read the OpenCode key from another variable (default `OPENCODE_GO_KEY`).
 
 Renaming a machine code: Beszel history and Docker `container_state` rows are both replaced on the next collect run, so they follow the new code cleanly.
 
