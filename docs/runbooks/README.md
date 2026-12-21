@@ -4,16 +4,24 @@ Concise procedures for the live AthuriumBox deployment. Each step marked **ASK T
 
 ## Host inventory
 
-| Host | Where | Role |
-|---|---|---|
-| `athr-rp-01` | BD, metroVPS | Pangolin + Gerbil (only public entry) |
-| `athr-rp-02` | SG, hostdzire | Beszel hub (+ agent); Coolify app host |
-| `athr-rp-03` | MY, svr4u | Coolify app host running the AthuriumBox hub stack |
-| `athr-rp-04m` | DE, unesty | Coolify main (control plane) |
-| `athr-rp-05` | DE, berohost | Dev box; the only probe machine today |
-| `athr-rp-07D` | IN, hostdzire | Spare Coolify app host |
+| Host | Role |
+|---|---|
+| `athr-rp-01` | Pangolin + Gerbil (only public entry) |
+| `athr-rp-02` | Beszel hub (+ agent); Coolify app host |
+| `athr-rp-03` | Coolify app host running the AthuriumBox hub stack |
+| `athr-rp-04m` | Coolify main (control plane) |
+| `athr-rp-05` | Dev box: every AI agent runs here, so it is the only probe machine |
+| `athr-rp-07D` | Spare Coolify app host |
 
-Machine codes in use on the page (no suffixes; sorted by code): `pc-01` (home workstation) and `rp-01` … `rp-07`.
+Host names keep their suffixes; machine codes on the page drop them (`rp` = remote production). Codes in use, sorted: `pc-01` (home workstation, listed first) and `rp-01` … `rp-07`. Where each host is and who hosts it stays out of this public repository (`.local/` only).
+
+## Production at a glance (2026-12-21)
+
+- Coolify builds the hub from the **`main`** branch; `dev` is integration only (feature branch → `dev` by PR, `dev` → `main` by a release PR).
+- The probe on `athr-rp-05` runs from the detached worktree `~/.athrBOX/app` on `origin/main`.
+- Quota: Claude and Antigravity come from Paseo through the probe; OpenCode Go from the hub's own `OPENCODE_GO_KEY` (read-only key). Account codes are named in `[accounts]` of `ATHRBOX_HUB_TOML` (`C`, `O`, `G1`–`G3`).
+- Antigravity quota is refreshed only when the owner presses Refresh in Paseo (Google asks for on-demand checks); the page shows the sample's age.
+- Left for last: turn Pangolin SSO back on for `hub.<domain>`, change the Beszel password, set up the public snapshot.
 
 ## Rules
 

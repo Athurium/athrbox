@@ -16,7 +16,7 @@ a full private view that is internet-reachable behind Pangolin SSO, and a saniti
 | | Data | Source |
 |---|---|---|
 | **AI usage** | Requests, tokens, cache hits and API-equivalent cost per day, hour, model and project | A probe on each computer reads the local Claude Code, Codex, Antigravity and OpenCode logs and session databases |
-| **Quotas** | Claude (7 days / 5 hours), Codex and Antigravity windows, OpenCode's rolling / weekly / monthly windows, with the subscription plan: used %, reset time, pace | Claude and Antigravity statusline samples, Codex log events, and Paseo's cached usage reports (cache-only: no vendor call, no credentials) |
+| **Quotas** | Claude (7 days / 5 hours), Codex and Antigravity windows (one row per account), OpenCode Go's 5-hour / weekly / monthly windows, with the subscription plan: used %, reset time, pace and where that pace lands at reset | Paseo's cached usage reports read by the probe (cache-only: no vendor call, no credentials), Claude and Antigravity statusline samples, Codex log events; OpenCode Go from the hub's own read-only key when set |
 | **Agent runtimes** | CLI versions, running processes, active sessions per machine, for Claude Code, Codex, Antigravity and OpenCode | Probe |
 | **Code activity** | Contribution heatmap, commit log, weekday and hour-of-day rhythm | GitHub API and local `git log`; Gitea API if you have one |
 | **Machines** | CPU, memory, disk, uptime, online state, 24-hour history | [Beszel](https://beszel.dev) agents on every host, read through a read-only account |
@@ -35,7 +35,7 @@ Five pages (Overview, Usage, Code, Machines, Services), each panel expandable, i
 </tr>
 </table>
 
-Screenshots are retaken with `scripts/screenshots.sh <base-url>` against a redacted public snapshot, never the private view (en, 1440×900). It loads each page with `?t=8`, the page's still frame, so KPI numbers show their final values and the background art is not mid-animation.
+The screenshots still show upstream glassbox's demo snapshot. Retake them with `scripts/screenshots.sh <base-url>` against a redacted public snapshot, never the private view (1440×900). It loads each page with `?t=8`, the page's still frame, so KPI numbers show their final values and the background art is not mid-animation.
 
 ## How it works
 
@@ -43,13 +43,13 @@ Screenshots are retaken with `scripts/screenshots.sh <base-url>` against a redac
  each computer                        athr-rp-03 (Coolify, loopback port only)
 ┌───────────────┐  HTTPS via Pangolin ┌────────────────────────────────────────────┐
 │ probe         │ ──────────────────► │ hub: /ingest → SQLite                       │
-│ aggregates    │  link + hub token   │      collectors: GitHub · Beszel ·          │
-│ only, no text │                     │      Uptimepage · Docker                    │
+│ aggregates    │  link + hub token   │      collectors: Beszel · Uptimepage ·      │
+│ only, no text │                     │      Docker · OpenCode Go · GitHub/Gitea    │
 └───────────────┘                     │      private view ◄── Pangolin SSO          │
                                       │ publisher: export → redact → gate → push    │
                                       │ docker-socket-proxy                         │
                                       └────────────────────────────────────────────┘
-                                                          │ one-commit force push
+                                                          │ Direct Upload
                                          Cloudflare Pages (public snapshot)
 ```
 
@@ -89,7 +89,7 @@ python3 -m unittest discover -s tests                       # tests, no dependen
 
 ## Development
 
-`main` is the released branch. Work goes on a feature branch and into `dev` through a pull request.
+`main` is production: Coolify builds it and the probe runs it. Work goes on a feature branch and into `dev` through a pull request; `dev` reaches `main` through a release pull request.
 
 ## Project layout
 
