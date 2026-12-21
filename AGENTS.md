@@ -75,7 +75,8 @@ node --check web/app.js && node --check web/pages.js
 ATHRBOX_DOMAIN=box.example DOCKER_GID=999 docker compose config
 ```
 
-Run focused modules while iterating (`python3 -m unittest tests.test_publish` etc.);
+GitHub Actions (`.github/workflows/test.yml`) runs the first three on every pull request and on
+pushes to `dev` and `main`, plus `docker compose config`. Run focused modules while iterating (`python3 -m unittest tests.test_publish` etc.);
 run the full suite before declaring done. No lane touches files it doesn't own
 without flagging the deviation in its report.
 
