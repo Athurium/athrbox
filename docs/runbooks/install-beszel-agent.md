@@ -1,14 +1,14 @@
 # Install the Beszel agent
 
-The Beszel hub runs on **athr-rp-02**. The AthuriumBox hub on **athr-rp-03** reads it with a read-only PocketBase account (`BESZEL_URL`, `BESZEL_USER`, `BESZEL_PASSWORD`) and keeps only systems listed in `[beszel.map]`.
+The Beszel hub runs on **`<beszel-host>`**. The AthuriumBox hub on **`<app-host>`** reads it with a read-only PocketBase account (`BESZEL_URL`, `BESZEL_USER`, `BESZEL_PASSWORD`) and keeps only systems listed in `[beszel.map]`.
 
-Agents dial the Beszel hub (outbound WebSocket) — do not open a raw Beszel port on `athr-rp-02`. If a host cannot reach `athr-rp-02` directly, expose the Beszel hub via Pangolin on `athr-rp-02`'s site and point the agent at that URL.
+Agents dial the Beszel hub (outbound WebSocket) — do not open a raw Beszel port on `<beszel-host>`. If a host cannot reach `<beszel-host>` directly, expose the Beszel hub via Pangolin on `<beszel-host>`'s site and point the agent at that URL.
 
 Everything here is an external change: **ASK THE USER FIRST**. Check current Beszel docs if the UI options differ between versions.
 
 ## 1. Add the system in Beszel (ASK THE USER FIRST)
 
-In the Beszel UI on `athr-rp-02`, choose **Add system**, enter the system name (for example `athr-rp-03`), and copy the install command / key.
+In the Beszel UI on `<beszel-host>`, choose **Add system**, enter the system name (for example `<app-host>`), and copy the install command / key.
 
 The Beszel system name must match the **exact** left-hand key in `[beszel.map]`.
 

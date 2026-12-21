@@ -14,7 +14,7 @@ Changing a host, Coolify or Pangolin is an external change: **ask the user first
 
 ## 1. Coolify application
 
-Runs on **athr-rp-03** via Coolify.
+Runs on **`<app-host>`** via Coolify.
 
 | Setting | Value |
 |---|---|
@@ -81,7 +81,7 @@ Deploy, then run [`deploy-hub.md`](../docs/runbooks/deploy-hub.md). The hub refu
 
 **The user runs `machine add` (an agent never runs it or reads the token).** The command is `athrBOX-entrypoint machine add` (not `add-machine`). The token is printed once; only its SHA-256 hash is stored, and running it again replaces the token.
 
-Prefer redirecting straight to a private file outside the repository on **athr-rp-03**:
+Prefer redirecting straight to a private file outside the repository on **`<app-host>`**:
 
 ```sh
 (umask 077; docker exec athrBOX athrBOX-entrypoint machine add rp-05 --role dev --os linux > ~/token-rp-05.txt)
