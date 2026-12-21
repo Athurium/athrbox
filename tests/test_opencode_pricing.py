@@ -72,12 +72,16 @@ class PricingTest(unittest.TestCase):
         self.assertAlmostEqual(pricing.cost(model, big), 200_000 * 0.50 / 1e6)
         self.assertEqual(pricing.MODELS[model]["longContext"]["over"], 100000)
 
+    def test_retired_contributor_model_keeps_its_operator_price(self):
+        self.assertEqual(pricing.MODELS["opencode-go/muse-spark-1.3-contributor"],
+                         {"input": 0.1, "output": 0.2, "cacheRead": 0.002, "cacheWrite5m": 0})
+
     def test_alibaba_and_unlisted_models_stay_unpriced(self):
         t = tokens(1000)
         self.assertIsNone(pricing.cost("alibaba-token-plan/glm-5.3", t))
         self.assertIsNone(pricing.cost("alibaba-token-plan/claude-haiku-5-5", t))
-        self.assertIsNone(pricing.cost("opencode-go/muse-spark-1.3-contributor", t))
-        self.assertNotIn("opencode-go/muse-spark-1.3-contributor", pricing.MODELS)
+        self.assertIsNone(pricing.cost("opencode-go/muse-spark-1.2", t))     # Zen-only model
+        self.assertNotIn("opencode-go/muse-spark-1.2", pricing.MODELS)
         self.assertNotIn("glm-5.3", pricing.MODELS)                  # OpenCode entries keep the provider
 
 
