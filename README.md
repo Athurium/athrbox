@@ -7,6 +7,8 @@
 Claude Code, Codex, Antigravity and OpenCode usage, quotas, code activity and machine health in one page:
 a full private view that is internet-reachable behind Pangolin SSO, and a sanitized public snapshot anyone can see.
 
+**Live public snapshot: [status.warisul.com](https://status.warisul.com)**
+
 ![Overview](docs/screenshots/overview.png)
 
 </div>
