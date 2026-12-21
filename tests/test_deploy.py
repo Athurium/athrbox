@@ -12,9 +12,9 @@ COMPOSE = (ROOT / "docker-compose.yaml").read_text(encoding="utf-8")
 CHECKED = {
     "docker-compose.yaml": COMPOSE,
     "hub.example.toml": (ROOT / "deploy" / "hub.example.toml").read_text(encoding="utf-8"),
-    "README.md": (ROOT / "deploy" / "README.md").read_text(encoding="utf-8"),
-    "deploy-hub.md": (ROOT / "docs" / "runbooks" / "deploy-hub.md").read_text(encoding="utf-8"),
-}
+    ".env.example": (ROOT / ".env.example").read_text(encoding="utf-8"),
+    "README.md": (ROOT / "README.md").read_text(encoding="utf-8"),
+}   # the deploy guide and runbooks are local-only since 2026-12-21: only public files are checked
 IPV4 = re.compile(r"(?<![\d.])(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?![\d.])")
 LOOPBACK_OK = {"127.0.0.1", "0.0.0.0"}
 
