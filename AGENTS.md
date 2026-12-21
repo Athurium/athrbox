@@ -83,10 +83,11 @@ without flagging the deviation in its report.
 
 - The publisher has two drivers: `github` (gh-pages, default) and `cloudflare`
   (Direct Upload). Both skip unchanged content; both run the gate first.
-- OpenCode has **no quota tap of its own**: its windows and plan come only from Paseo's cached
-  usage reports (`probe/paseo.py`, cache-only: no `forceRefresh`, no vendor credentials). Without
-  Paseo it reports no quota and no plan — a deliberate degradation; never fill it in from another
-  agent's numbers.
+- OpenCode quota has two sources. With `OPENCODE_GO_KEY` set on the hub, the **hub** reads Go's
+  documented usage endpoint (`hub/opencode.py`: 5-hour, weekly and monthly, plan "Go") and the page
+  hides the OpenCode windows a probe relays from Paseo. Without it, they come only from Paseo's cached
+  reports (`probe/paseo.py`, cache-only: no `forceRefresh`, no vendor credentials). The probe never
+  holds a vendor key. Never fill OpenCode quota in from another agent's numbers.
 - CJK strings inside `tests/` and `schema/examples/` are functional fixtures
   (redaction must survive Chinese); the `WIDE` regex in `scripts/check_web.py`
   is a detector, not a stray.
