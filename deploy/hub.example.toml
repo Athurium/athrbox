@@ -32,6 +32,11 @@ color = "blue"
 [uptimepage]                  # service monitors
 token_env = "UPTIMEPAGE_TOKEN"   # a key with scope targets:read only
 machine = "rp-03"
+
+# OpenCode Go quota needs no section: setting OPENCODE_GO_KEY is enough. The hub then reads the
+# 5-hour, weekly and monthly limits itself (account "a_opencode_go": give it a code in [accounts]).
+# [opencode_go]
+# key_env = "OPENCODE_GO_KEY"
 # org = "<ORG_SLUG>"          # only if the key is not bound to one organisation
 
 [docker]                      # container run state, through the bundled socket proxy

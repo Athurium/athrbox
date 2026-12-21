@@ -22,7 +22,7 @@ from zoneinfo import ZoneInfo
 
 from probe import pricing
 
-from . import db
+from . import db, opencode
 
 UTC = timezone.utc
 AGENTS = ("claude-code", "codex", "antigravity", "opencode")
@@ -199,7 +199,10 @@ def _quota(conn, cfg, iso, warnings):
     newest = defaultdict(str)
     for acct, agent, _w, t, _p, _r in latest:
         newest[acct, agent] = max(newest[acct, agent], t)
+    own_oc = opencode.ACCOUNT if opencode.key(cfg) else None   # the hub's own OpenCode Go source replaces Paseo's
     for acct, agent, win, t, pct, reset in latest:
+        if own_oc and agent == "opencode" and acct != own_oc:
+            continue
         # A window that has reset while the same account kept reporting other windows is no longer reported
         # (the plan dropped it, e.g. Claude's 5h on a plan without one): hide it. It comes back with its
         # next sample, so a plan that gains a window shows it without any configuration.
@@ -222,8 +225,10 @@ def _quota(conn, cfg, iso, warnings):
 def _plans(conn, cfg):
     """Subscription plan per (account, agent) (CONTRACT §2 `plans`): private only, not in public_fields.json."""
     codes = cfg.get("accounts") or {}
+    own_oc = opencode.ACCOUNT if opencode.key(cfg) else None
     return [{"account": codes.get(a, a), "agent": ag, "plan": p}
-            for a, ag, p in conn.execute("SELECT account, agent, plan FROM plans ORDER BY agent, account")]
+            for a, ag, p in conn.execute("SELECT account, agent, plan FROM plans ORDER BY agent, account")
+            if not (own_oc and ag == "opencode" and a != own_oc)]
 
 
 # ------------------------------------------------------------------------------ code activity
