@@ -184,5 +184,5 @@ python3 -m probe --config ~/.athrBOX/probe.toml push --rebaseline
 
 ## Known issues
 
-- **Paseo 0.22.0 credential file:** Paseo 0.22.0 does not write `~/.paseo/local-credential`, so the probe's Paseo quota collector reports nothing and logs `warning: paseo: no local credential (the daemon is not running?)`. OpenCode and Paseo-sourced Antigravity quota stay empty until fixed in Paseo or the probe.
+- **Paseo 0.22 and later:** there is no `~/.paseo/local-credential`; the probe connects to the owner socket named in `~/.paseo/paseo.pid` instead, so it must run as the daemon's user (root on rp-05). `warning: paseo: no owner socket or local credential` means the daemon is stopped.
 - **Unpriced models:** OpenCode models absent from `probe/pricing.json` show as `unpriced-model` warnings on the dashboard by design.
