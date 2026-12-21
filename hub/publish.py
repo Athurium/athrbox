@@ -491,7 +491,7 @@ def check_probes(env):
 
 def check_config(name, text):
     """Would the code in this image accept `text` as public.toml / terms.json / settings.toml?
-    Run it on a new public.toml / terms.json before deploying it (docs/runbooks/deploy-hub.md), because
+    Run it on a new public.toml / terms.json before deploying it, because
     this code refuses keys it does not know. settings.toml is checked for the selected driver (github or
     cloudflare). Returns one line without names or values (they can be private): "ok",
     "unknown keys: N" or "rejected"."""
