@@ -48,7 +48,7 @@ This file lives outside the repository and is never committed.
 
 ```toml
 machine = "rp-05"
-tz = "Asia/Tokyo"
+tz = "Asia/Dhaka"
 account_salt = "<ACCOUNT_SALT>"
 codex_roots = []                                   # empty when Codex is not used
 antigravity_roots = [
@@ -69,7 +69,18 @@ pangolin_token_file = "~/.athrBOX/pangolin.tokens" # two lines: token id, then t
 Notes:
 
 - **`account_salt`:** a secret random string chosen once by the user. It **only** hashes AI subscription account ids into codes like `a_xxxxxxxx` (`probe/quota.py` `account_code`). It does **not** affect project ids (those are unsalted hashes of the normalized git remote, `probe/projects.py`). Keep `account_salt` identical on every probe machine so one account stays one account.
-- **Multiple Antigravity accounts (`rp-05`):** list one directory per `GEMINI_HOME` in `antigravity_roots`. Usage from all three adds up under the single agent `antigravity`; quota would be per account (one account code each) once the Paseo credential issue below is fixed.
+- **Multiple Antigravity accounts (`rp-05`):** list one directory per `GEMINI_HOME` in `antigravity_roots`. Usage from all three adds up under the single agent `antigravity`. Quota is per account: Paseo's `antigravity` source covers the main login and the owner's `antigravity-accounts` plugin the other two, each with its own account code (named `G1`–`G3` in the hub's `[accounts]`).
+
+**Where quota comes from.** The probe reads Paseo's cached usage reports over the daemon's owner socket and never asks for a refresh (no vendor call, no credentials):
+
+| Paseo source | Agent | Refreshed |
+|---|---|---|
+| `claude` | Claude Code | by Paseo, automatically |
+| `antigravity`, `antigravity-accounts` | Antigravity | only when the owner presses Refresh in Paseo (Google asks for on-demand checks) |
+| `opencode-go` | OpenCode | by Paseo, but weekly and monthly only; the page hides these when the hub has `OPENCODE_GO_KEY` |
+| `copilot` | — | skipped (`warning: paseo: source copilot is not a contract agent`) |
+
+A cached report older than an hour is not a sample (`warning: paseo: N cached report(s) older than an hour were skipped`); the page keeps the last good sample and shows its age.
 
 **Verify**
 
@@ -117,7 +128,7 @@ Optional taps (edit agent `settings.json` — **ASK THE USER FIRST** and back up
 **ASK THE USER FIRST.** Keep a dedicated detached worktree at `~/.athrBOX/app` so everyday edits do not break the running probe:
 
 ```sh
-git worktree add --detach ~/.athrBOX/app origin/dev
+git worktree add --detach ~/.athrBOX/app origin/main
 ```
 
 Create `/etc/systemd/system/athrbox-probe.service` (assumes the `root` user with paths under `/root`; adapt the paths and add `User=` for another user):
@@ -157,7 +168,7 @@ Expect `active (running)` and a `pushed: {"ok": true, ...}` line every 15 minute
 **Update the probe:**
 
 ```sh
-git -C ~/.athrBOX/app fetch && git -C ~/.athrBOX/app checkout --detach origin/dev && systemctl restart athrbox-probe
+git -C ~/.athrBOX/app fetch && git -C ~/.athrBOX/app checkout --detach origin/main && systemctl restart athrbox-probe
 ```
 
 ## 5. Hub-side check and rebaseline
@@ -185,4 +196,4 @@ python3 -m probe --config ~/.athrBOX/probe.toml push --rebaseline
 ## Known issues
 
 - **Paseo 0.22 and later:** there is no `~/.paseo/local-credential`; the probe connects to the owner socket named in `~/.paseo/paseo.pid` instead, so it must run as the daemon's user (root on rp-05). `warning: paseo: no owner socket or local credential` means the daemon is stopped.
-- **Unpriced models:** OpenCode models absent from `probe/pricing.json` show as `unpriced-model` warnings on the dashboard by design.
+- **Unpriced models:** models absent from `probe/pricing.json` show as `unpriced-model` warnings on the dashboard. `gemini-flash-worker-agy` and `alibaba-token-plan/*` are unpriced by design. After a `pricing.json` version bump the probe reprices and re-reads the OpenCode and Antigravity databases on its next run.

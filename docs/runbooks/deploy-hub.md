@@ -51,7 +51,9 @@ Run on **athr-rp-03** (or in Coolify's terminal).
    ```sh
    docker exec athrBOX athrBOX-entrypoint collect all
    ```
-   Expect: no `"error"` in the output. Unconfigured monitor collectors (`beszel`, `uptimepage`, `docker`) return `skipped`; unconfigured GitHub/Gitea print `{}` plus a `"no token"` warning on stderr.
+   Expect: no `"error"` in the output. Unconfigured monitor collectors (`beszel`, `uptimepage`, `docker`) return `skipped`; unconfigured GitHub/Gitea print `{}` plus a `"no token"` warning on stderr. With `OPENCODE_GO_KEY` set, `opencode: {'windows': 3}`; `HTTPError 401` means a wrong key, `HTTPError 403` a key without the Go plan or without read access.
+
+   Coolify's log view shows only the publisher container; to read a hub command's output there, run it as a one-off scheduled task on the `athrBOX` container (`athrBOX-entrypoint collect opencode`).
 
 6. **Docker proxy allows listing only.**
    ```sh
