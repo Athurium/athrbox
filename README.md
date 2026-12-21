@@ -22,7 +22,7 @@ a full private view that is internet-reachable behind Pangolin SSO, and a saniti
 | **Machines** | CPU, memory, disk, uptime, online state, 24-hour history | [Beszel](https://beszel.dev) agents on every host, read through a read-only account |
 | **Services** | Containers and monitors, merged per service, with uptime | Uptimepage, Beszel, a read-only Docker API |
 
-Five pages (Overview, Usage, Code, Machines, Services), each panel expandable, in English, 中文 and 日本語.
+Five pages (Overview, Usage, Code, Machines, Services), each panel expandable, in English.
 
 <table>
 <tr>
@@ -96,7 +96,7 @@ python3 -m unittest discover -s tests                       # tests, no dependen
 ```
 probe/     per-machine collector (logs, quotas, git, runtimes)
 hub/       ingest, collectors, page builder, exporter, publisher
-web/       the page (HTML, CSS, JS; zh / ja / en)
+web/       the page (HTML, CSS, JS; English)
 schema/    data contract and the public field allowlist
 scripts/   publish gate, privacy scan, screenshots
 deploy/    Dockerfile, compose, deploy guide

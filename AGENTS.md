@@ -12,7 +12,7 @@ keep it private by default, and run the tests.
 |---|---|
 | `hub/` | Server + collectors (GitHub/Gitea/Beszel/Uptimepage/Docker) + exporter/publisher. Runs as uid 10001 (hub) / 10002 (publisher). |
 | `probe/` | Stdlib-only scanner that runs on each machine every 15 min and POSTs to the hub. |
-| `web/` | Vanilla-JS single-page dashboard (no build step) with a zh/ja/en picker in `web/i18n.js`. |
+| `web/` | Vanilla-JS single-page dashboard (no build step); interface text is English only, in `web/i18n.js`. |
 | `schema/` | `CONTRACT.md` (normative data contract) + `public_fields.json` (public allowlist) + examples. |
 | `deploy/` | Image, entrypoint and example config for `docker-compose.yaml` (`athrBOX` + `publisher` + `docker-proxy`); the only published port is loopback. |
 | `docs/runbooks/` | Operator procedures. External changes are **ASK-USER-FIRST** by convention. |
@@ -68,7 +68,7 @@ disagree, resolve the disagreement, never paper over it.
 ```sh
 python3 -m unittest discover -s tests
 
-python3 scripts/check_web.py                    # web/i18n.js key parity + web sanity
+python3 scripts/check_web.py                    # web/i18n.js keys used/defined + web sanity
 node --check web/app.js && node --check web/pages.js
 
 # Compose changes:
