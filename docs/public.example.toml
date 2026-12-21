@@ -87,4 +87,3 @@ branchFragments = ["example-owner"]
 # CLOUDFLARE_TOKEN). It does not read a CNAME file and does not use `branch`:
 # custom domains are set in the Cloudflare dashboard, and every run creates a
 # production deployment.
-# See docs/runbooks/publish-cloudflare.md for the operator steps.
