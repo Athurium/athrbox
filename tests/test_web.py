@@ -49,11 +49,8 @@ class WebTest(unittest.TestCase):
             self.assertNotIn('class="fs', row)
             self.assertIn("b.md", row)
 
-    def test_three_languages_same_keys(self):
-        d = check_web.load_dict()
-        self.assertEqual(set(d), {"zh", "ja", "en"})
-        self.assertEqual(set(d["zh"]), set(d["en"]))
-        self.assertEqual(set(d["ja"]), set(d["en"]))
+    def test_english_is_the_only_language(self):
+        self.assertEqual(set(check_web.load_dict()), {"en"})
 
     def test_template_has_the_data_marker(self):
         from hub import page
@@ -119,17 +116,15 @@ class WebTest(unittest.TestCase):
         for want in ("a.b.c.d", "'token:'", "write to window.GB", "'//'", "e-mail-shaped", "path-shaped", "loads a file"):
             self.assertIn(want, out)
 
-    def test_detects_a_missing_translation(self):
+    def test_detects_a_second_language_and_an_empty_value(self):
         d = check_web.load_dict(self.web / "i18n.js")
-        del d["ja"]["kpi.cost"]
+        d["en"]["stamp"] = ""
+        d["fr"] = {}
         (self.web / "i18n.js").write_text("window.ATHRBOX_I18N = " + json.dumps(d, ensure_ascii=False) + ";\n", encoding="utf-8")
-        self.assertIn("i18n ja: missing key kpi.cost", self.problems())
-
-    def test_detects_placeholder_mismatch(self):
-        d = check_web.load_dict(self.web / "i18n.js")
-        d["zh"]["stamp"] = "更新于"
+        self.assertIn("i18n.js: languages ['en', 'fr'] != ['en']", self.problems())
+        del d["fr"]
         (self.web / "i18n.js").write_text("window.ATHRBOX_I18N = " + json.dumps(d, ensure_ascii=False) + ";\n", encoding="utf-8")
-        self.assertIn("placeholders of stamp", self.problems())
+        self.assertIn("i18n en: empty value for stamp", self.problems())
 
     def test_detects_unknown_key_and_hard_coded_text(self):
         self.edit("pages.js", "P.overview = () => {", "P.overview = () => { t('kpi.bogus'); const x = '今天';")
