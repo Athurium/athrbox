@@ -33,7 +33,7 @@ def _born(st):
 def _row(rid, agent, ts, model, session, cwd, born, inp, out, cr, cw5, cw1, reasoning):
     t = {"input": inp, "output": out, "cache_read": cr, "cache_write5m": cw5, "cache_write1h": cw1}
     return {"id": rid, "agent": agent, "ts": ts, "model": model, "session": session, "cwd": cwd,
-            "born": born, **t, "reasoning": reasoning, "cost": pricing.cost(model, t)}
+            "born": born, **t, "reasoning": reasoning, "cost": pricing.cost(model, t, ts)}
 
 
 def _cache_split(u):
@@ -380,8 +380,10 @@ def scan_antigravity(conn, roots, stats, warn=None):
 # in `data`; the working directory is on session_v2. Read off a real database (2026-12-14, opencode
 # 2.5.1). A row without a `tokens` object is not a model call (and is skipped): ~4% of the assistant
 # rows are like that.
-#   data.time.created: epoch milliseconds, data.model.id: model, data.tokens:
-#   {input, output, reasoning, cache: {read, write}}
+#   data.time.created: epoch milliseconds, data.model.id: model, data.model.providerID: provider,
+#   data.tokens: {input, output, reasoning, cache: {read, write}}
+# The local model is stored as provider/id so pricing can use the provider catalogue; the report
+# strips the provider back to the bare model id required by CONTRACT §0.
 def _oc_ts(v):
     """Epoch milliseconds -> the ISO form the other scanners use (None for a missing or impossible time)."""
     if not isinstance(v, int) or isinstance(v, bool) or not 0 < v < 32503680000000:
@@ -394,10 +396,19 @@ def _oc_ts(v):
 
 
 def _oc_model(model):
-    """The base model id, checked like Antigravity's: an id the format does not allow becomes "other"
+    """provider/id, checked like Antigravity's: an id the format does not allow becomes "other"
     rather than arbitrary text leaving the machine."""
-    m = _base_model(model.get("id") if isinstance(model, dict) else None)
-    return m if _MODEL_ID.fullmatch(m) else "other"
+    if not isinstance(model, dict):
+        return "other"
+    m = _base_model(model.get("id"))
+    if not _MODEL_ID.fullmatch(m):
+        return "other"
+    provider = model.get("providerID")
+    if provider is None:
+        return m
+    if not isinstance(provider, str) or not _MODEL_ID.fullmatch(provider):
+        return "other"
+    return provider + "/" + m
 
 
 def _oc_row(mid, session, cwd, born, data):
@@ -562,10 +573,18 @@ def scan(conn, claude_roots, codex_roots, progress=None, antigravity_roots=(), o
 
 def reprice(conn):
     """Recompute every request's cost after the price table changed."""
-    rows = conn.execute("SELECT id, model, input, output, cache_read, cache_write5m, cache_write1h FROM requests").fetchall()
+    rows = conn.execute(
+        "SELECT id, model, ts, input, output, cache_read, cache_write5m, cache_write1h FROM requests").fetchall()
     conn.executemany("UPDATE requests SET cost=? WHERE id=?", [
-        (pricing.cost(m, {"input": i, "output": o, "cache_read": cr, "cache_write5m": w5, "cache_write1h": w1}), rid)
-        for rid, m, i, o, cr, w5, w1 in rows])
+        (pricing.cost(m, {"input": i, "output": o, "cache_read": cr, "cache_write5m": w5, "cache_write1h": w1}, ts), rid)
+        for rid, m, ts, i, o, cr, w5, w1 in rows])
+    conn.commit()
+
+
+def invalidate_opencode_cache(conn):
+    """Forget the OpenCode database's file state so the next scan re-reads it (e.g. after a pricing
+    change stores provider/id in existing rows)."""
+    conn.execute("DELETE FROM files WHERE agent = 'opencode'")
     conn.commit()
 
 
