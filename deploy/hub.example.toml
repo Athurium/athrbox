@@ -37,7 +37,12 @@ machine = "rp-03"
 # 5-hour, weekly and monthly limits itself (account "a_opencode_go": give it a code in [accounts]).
 # [opencode_go]
 # key_env = "OPENCODE_GO_KEY"
-# org = "<ORG_SLUG>"          # only if the key is not bound to one organisation
+
+# AI subscription accounts: the opaque id a probe or the hub reports -> the short code the page shows.
+# A quota account without a code is listed in a warning.
+[accounts]
+"a_1f2e3d4c" = "C"            # e.g. Claude
+"a_opencode_go" = "O"         # the hub's own OpenCode Go source
 
 [docker]                      # container run state, through the bundled socket proxy
 url = "http://docker-proxy:2375"
