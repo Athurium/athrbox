@@ -11,7 +11,7 @@ keep it private by default, and run the tests.
 | Path | What |
 |---|---|
 | `hub/` | Server + collectors (GitHub/Gitea/Beszel/Uptimepage/Docker/OpenCode Go) + exporter/publisher. Runs as uid 10001 (hub) / 10002 (publisher). |
-| `probe/` | Stdlib-only scanner that runs every 15 min and POSTs to the hub. Today only on `athr-rp-05`, where every agent runs. |
+| `probe/` | Stdlib-only scanner that runs every 15 min and POSTs to the hub. Today only on `<probe-host>`, where every agent runs. |
 | `web/` | Vanilla-JS single-page dashboard (no build step); interface text is English only, in `web/i18n.js`. |
 | `schema/` | `CONTRACT.md` (normative data contract) + `public_fields.json` (public allowlist) + examples. |
 | `deploy/` | Image, entrypoint and example config for `docker-compose.yaml` (`athrBOX` + `publisher` + `docker-proxy`); the only published port is loopback. |
@@ -94,9 +94,10 @@ without flagging the deviation in its report.
   is a detector, not a stray.
 - Beszel is the operator's existing hub (read-only PocketBase account); this repo
   never installs its own agent.
-- Machine inventory lives in the runbooks (host names `athr-rp-01…07D`, page codes `pc-01`, `rp-01…07`
-  without suffixes; providers and locations stay in `.local/`); the dated journal in
+- Public docs name hosts by role (`<app-host>`, `<probe-host>` …, see `docs/runbooks/README.md`); the
+  real host names, providers and locations live only in the git-ignored `.local/hosts.md`. Never write
+  them into tracked files. The dated journal in
   `docs/project/` may contradict it — the journal wins for history, runbooks win
   for current state.
-- `git remote`: `origin` = this fork (Athurium/athrbox, public). Upstream glassbox is not a remote here;
+- `git remote`: `origin` = this repository (Athurium/athrbox, public). Upstream glassbox is not a remote here;
   read it with `gh api repos/hakupao/glassbox/...`.

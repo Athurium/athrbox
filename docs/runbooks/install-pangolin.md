@@ -1,17 +1,17 @@
 # Pangolin access to the hub
 
-Goal: expose the hub through **Pangolin on athr-rp-01** without opening any port on **athr-rp-03**:
+Goal: expose the hub through **Pangolin on `<pangolin-host>`** without opening any port on **`<app-host>`**:
 
 - `hub.<domain>` — private dashboard for people, protected by Platform SSO.
 - `ingest.<domain>` — probe endpoint. Every request requires **both** a Pangolin Shareable Link token (`P-Access-Token-Id` + `P-Access-Token`) **and** the hub's per-machine Bearer token.
 
-The Pangolin site connector runs as a host service on **athr-rp-03** (not in `docker-compose.yaml`). Both resources point at `http://127.0.0.1:8787` (or `http://localhost:8787`) on `athr-rp-03`. Keep Pangolin's default of forwarding the public `Host` header.
+The Pangolin site connector runs as a host service on **`<app-host>`** (not in `docker-compose.yaml`). Both resources point at `http://127.0.0.1:8787` (or `http://localhost:8787`) on `<app-host>`. Keep Pangolin's default of forwarding the public `Host` header.
 
 Everything here is an external change: **ASK THE USER FIRST**, and the user handles site credentials and tokens.
 
-## 1. Site on `athr-rp-03`
+## 1. Site on `<app-host>`
 
-In the Pangolin dashboard, create a site for `athr-rp-03` and install the Pangolin site connector CLI as a system service so it survives reboots.
+In the Pangolin dashboard, create a site for `<app-host>` and install the Pangolin site connector CLI as a system service so it survives reboots.
 
 **Verify**: the site shows online in the Pangolin dashboard.
 
@@ -23,7 +23,7 @@ Create a public HTTP resource:
 
 | Field | Value |
 |---|---|
-| Site | `athr-rp-03` site from step 1 |
+| Site | `<app-host>` site from step 1 |
 | Name | `hub` |
 | Protocol | HTTP |
 | Full domain | `hub.<domain>` |
@@ -44,7 +44,7 @@ Same site, second public HTTP resource:
 
 | Field | Value |
 |---|---|
-| Site | `athr-rp-03` site from step 1 |
+| Site | `<app-host>` site from step 1 |
 | Name | `ingest` |
 | Protocol | HTTP |
 | Full domain | `ingest.<domain>` |
@@ -61,7 +61,7 @@ Create a **Shareable Link** for this resource:
 3. User: optional.
 4. Expiration: **Never expire**.
 5. **Persist session after first use: OFF**.
-6. **Before closing the create dialog**, expand **"Token usage"** and copy the **token ID**. The link URL `https://<pangolin-host>/s/<token>` contains **only the token**, not the ID. Both are required (`P-Access-Token-Id` and `P-Access-Token`; Pangolin's `server/routers/badger/verifySession.ts` requires both). If you closed the dialog without copying the ID, delete the link and create a new one.
+6. **Before closing the create dialog**, expand **"Token usage"** and copy the **token ID**. The link URL `https://`<pangolin-host>`/s/<token>` contains **only the token**, not the ID. Both are required (`P-Access-Token-Id` and `P-Access-Token`; Pangolin's `server/routers/badger/verifySession.ts` requires both). If you closed the dialog without copying the ID, delete the link and create a new one.
 
 Rules for this resource:
 
