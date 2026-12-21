@@ -582,10 +582,11 @@ def reprice(conn):
     conn.commit()
 
 
-def invalidate_opencode_cache(conn):
-    """Forget the OpenCode database's file state so the next scan re-reads it (e.g. after a pricing
-    change stores provider/id in existing rows)."""
-    conn.execute("DELETE FROM files WHERE agent = 'opencode'")
+def invalidate_db_caches(conn):
+    """Forget the file state of the OpenCode and Antigravity databases so the next scan re-reads them
+    after a pricing change: their model ids are worked out at read time (provider/id, Antigravity
+    suffixes). Claude and Codex transcripts are large and keep the ids they were read with."""
+    conn.execute("DELETE FROM files WHERE agent IN ('opencode', 'antigravity')")
     conn.commit()
 
 

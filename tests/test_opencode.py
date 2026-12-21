@@ -112,13 +112,15 @@ class OpenCodeTest(unittest.TestCase):
         self.assertEqual((row["model"], row["requests"], row["unpricedRequests"], row["costUsd"]),
                          ("muse-ember-1.1-free", 1, 0, 0.0))
 
-    def test_invalidating_the_opencode_cache_leaves_other_agents_alone(self):
+    def test_invalidating_the_db_caches_leaves_transcripts_alone(self):
         self.conn.execute("INSERT INTO files(path, agent, mtime, size, offset, born, state) "
                           "VALUES('oc.db', 'opencode', 1, 2, 3, 4, NULL)")
         self.conn.execute("INSERT INTO files(path, agent, mtime, size, offset, born, state) "
+                          "VALUES('agy.db', 'antigravity', 1, 2, 3, 4, NULL)")
+        self.conn.execute("INSERT INTO files(path, agent, mtime, size, offset, born, state) "
                           "VALUES('claude.jsonl', 'claude-code', 1, 2, 3, 4, NULL)")
         self.conn.commit()
-        logs.invalidate_opencode_cache(self.conn)
+        logs.invalidate_db_caches(self.conn)
         rows = self.conn.execute("SELECT path FROM files").fetchall()
         self.assertEqual(rows, [("claude.jsonl",)])
 
