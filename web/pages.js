@@ -43,6 +43,52 @@ function qbar(q, w){
   const li = G.lvlIdx(q.usedPct / 100);
   return `<div class="qbar">${G.cells(nc, 3, c => { if(c === m && isFinite(P_.reset)) return [1, 1, 'qmark']; return c < u ? [0.55 + 0.4 * (c / nc), li] : [0.1, 0]; }, {pitch: p, px: 4})}</div>`;
 }
+/* overview quota strip: accounts at risk open up, calm ones fold into chips; faint cells project the
+   current pace to the reset; an old sample (a manual Paseo refresh) carries its age */
+const QW = {'5h': 0, '7d': 1, '30d': 2}, STALE_MS = 45 * 6e4;
+function qproj(q){ const P_ = G.pace(q, D.T0); return {P_, pj: q.usedPct > 0 ? q.usedPct / P_.e : 0}; }
+function qcells(q, w, nr){
+  const {P_, pj} = qproj(q), p = 5, nc = Math.max(1, Math.floor(w / p)), u = Math.round(q.usedPct / 100 * nc);
+  const g = Math.min(nc, Math.round(pj / 100 * nc)), m = Math.min(nc - 1, Math.round(P_.e * nc));
+  const li = G.lvlIdx(q.usedPct / 100), gi = G.lvlIdx(Math.min(1, pj / 100)), live = q.usedPct > 0 && isFinite(P_.reset);
+  return `<div class="qbar">${G.cells(nc, nr, c => { if(c === m && live) return [1, 1, 'qmark'];
+    return c < u ? [0.55 + 0.4 * (c / nc), li] : c < g ? [0.28, gi] : [0.1, 0]; }, {pitch: p, px: 4})}</div>`;
+}
+function quotaGlance(id){
+  const accts = [];
+  D.quota.forEach(q => { let a = accts.find(x => x.agent === q.agent && x.account === q.account);
+    if(!a) accts.push(a = {agent: q.agent, account: q.account, ws: []}); a.ws.push(q); });
+  accts.forEach(a => { a.ws.sort((x, y) => (QW[x.window] ?? 9) - (QW[y.window] ?? 9));
+    a.worst = a.ws.reduce((x, y) => y.usedPct > x.usedPct ? y : x);
+    a.risk = a.ws.find(q => { const {P_, pj} = qproj(q); return P_.hot || (q.usedPct > 0 && pj >= 100); });
+    a.sampled = a.ws.reduce((x, q) => q.sampledAt > x ? q.sampledAt : x, '');
+    a.stale = D.T0 - Date.parse(a.sampled) > STALE_MS; });
+  const multi = G.multiAcct(), risky = accts.filter(a => a.risk);
+  const who = (a, short) => (short ? bd(esc(G.AGENTS.find(x => x.id === a.agent)?.short || a.agent), G.agCls(a.agent), true) : G.agTag(a.agent)) +
+    (multi ? G.code(a.account) : '') + G.planTag(a.ws[0]) + (a.stale ? bd(esc(t('quota.sample', {t: F.ago(a.sampled)})), 'c-or', true) : '');
+  const rest = (q, mine) => { const {pj} = qproj(q); return q.usedPct > 0 ? `<span class="${G.lvlCls(q.usedPct / 100)}">${F.pctN(q.usedPct).replace(/[.,]0(?=\D*$)/, '')}</span> → <span class="${pj >= 100 ? 'c-bad' : pj >= 90 ? 'c-warn' : G.lvlCls(pj / 100)}">${Math.round(Math.min(pj, 100))}%</span>` : esc(t('quota.idle')); };
+  let n = 0;
+  const wide = a => { const q = a.risk, {P_} = qproj(q), i = n++;
+    const alt = accts.filter(b => b !== a && b.agent === a.agent).map(b => [b, b.ws.find(x => x.window === q.window)]).filter(x => x[1])
+      .sort((x, y) => x[1].usedPct - y[1].usedPct)[0];
+    const others = a.ws.filter(x => x !== q).map(x => `${x.window} ${rest(x)}`).join(' · ');
+    return `<div class="qw"><p class="lab qhd">${who(a)}</p>
+      <div class="val ${G.lvlCls(q.usedPct / 100)}" style="font-size:30px">${F.pctN(q.usedPct).replace(/[.,]0(?=\D*$)/, '')}<span class="qof"> ${esc(t('quota.of', {w: G.lbl('win.', q.window)}))}</span></div>
+      ${G.fit('qgw-' + i, w => qcells(q, w, 3))}
+      <div class="qf"><span>${esc(t('quota.reset', {t: F.when(q.resetsAt)}))} · <span data-cd="${esc(q.resetsAt || '')}">${isFinite(P_.reset) ? F.cd(P_.reset - D.T0) : '—'}</span></span>${bd(esc(t(P_.hot ? 'quota.hot' : 'quota.calm')), P_.hot ? 'c-warn' : 'c-ok')}</div>
+      <div class="qf" style="margin-top:3px"><span class="${P_.hot ? 'c-bad' : ''}">${esc(P_.txt)}</span>${alt && alt[1].usedPct < q.usedPct ? `<span>${esc(t('quota.switch', {p: Math.round(100 - alt[1].usedPct)}))} ${G.code(alt[0].account)}</span>` : ''}</div>
+      ${others ? `<div class="qf" style="margin-top:3px"><span>${others}</span></div>` : ''}</div>`; };
+  const chip = a => { const lands = a.ws.map(q => [q, qproj(q).pj]).filter(([q, pj]) => q.usedPct > 0 && pj >= 90).sort((x, y) => y[1] - x[1])[0];
+    const w = a.worst, P_ = G.pace(w, D.T0);
+    return `<div class="qc"><p class="lab qhd">${who(a, true)}</p>${a.ws.map(q => `<div class="qgm"><span>${esc(q.window)}</span>${G.fit('qgc-' + (n++), cw => qcells(q, cw, 2))}<span>${rest(q)}</span></div>`).join('')}
+      <div class="sub">${lands ? `<span class="c-warn">${esc(t('quota.lands', {p: Math.round(lands[1])}))}</span> · ${F.cd(Date.parse(lands[0].resetsAt) - D.T0)}` : esc(t('quota.resetsIn', {w: w.window, d: isFinite(P_.reset) ? F.cd(P_.reset - D.T0) : '—'}))}</div></div>`; };
+  const calm = accts.filter(a => !a.risk);
+  const right = esc(t('quota.projKey')) + ' · ' + esc(t('quota.paceMark')) + ' ' + G.more('#/usage?sec=quota');
+  const count = risky.length ? t('quota.attention', {n: risky.length}) : t('quota.allCalm');
+  return G.pn(id, G.ph(id, 'gauge', 'or', esc(t('quota.title')), esc(count), right) + (accts.length
+    ? `<div class="qg${risky.length ? '' : ' calm'}">${risky.map(wide).join('')}${calm.length ? `<div class="qcs">${calm.map(chip).join('')}</div>` : ''}</div>`
+    : G.empty()));
+}
 function quotaPanel(id, withMore){
   const multi = G.multiAcct();
   const right = esc(t('quota.paceMark')) + (withMore ? ' ' + G.more('#/usage?sec=quota') : '');
@@ -282,7 +328,7 @@ P.overview = () => {
       ${kpi('kpi.hit', G.roll(TD.cacheHitRate, 'pct1'), esc(t('kpi.hitSub', {r: F.tok(TK.cacheRead), w: F.tok(TK.cacheWrite)})), 'v')}
       ${kpi('kpi.sessions', G.roll(TD.sessions, 'n'), esc(t('kpi.perSession', {n: F.n(TD.requests / Math.max(1, TD.sessions))})) + ` · <span class="c-ok">● ${esc(t('kpi.active', {n: F.n(active)}))}</span>`, 'w')}
     </div>`, 'hero');
-  h += quotaPanel('h-quota', true);
+  h += quotaGlance('h-quota');
 
   h += G.grpH('02', 'grp.machines');
   const online = D.machines.filter(m => m.online).length;
