@@ -345,6 +345,91 @@ class GateCliTest(unittest.TestCase):
                 vp.WEB_DIR = orig
             self.assertTrue(hit(self._page_problems(g0, style), g0.names.index("zed") + 1))
 
+    def test_derived_name_spelled_across_code_identifiers_is_matched_as_words_in_verbatim_code(self):
+        """A9c (publish stopped 2026-12-14): a private project "cases" is spelled by the letters-and-digits stream of
+        `s.toLowerCase().slice(0, 2)` in shipped web/ code. Inside verbatim web/ bodies such a derived name is matched as
+        whole words only; as a word of other code, in markup, another script or the data it still stops the publish.
+        A term, a keyword or privateProjects entry keeps the substring match in code too; a private commit's URL host
+        keeps its own (whole-word) match."""
+        art = "const lang = (s) => s.toLowerCase().slice(0, 2);\n"
+        def project(name, url=None):
+            def edit(priv):
+                priv["today"]["byProject"].append({"project": name, "public": False, "requests": 3, "costUsd": 0.1})
+                if url:
+                    priv["activity"].append({"t": "2026-11-17T09:50:00+09:00", "source": "local", "repo": "orchid-batch",
+                                             "public": False, "title": "fix: z", "branch": "main", "hash": "abc1234",
+                                             "url": url, "machine": "A"})
+            return edit
+        hit = lambda problems, i: any(f"#{i} " in p for p in problems)
+        with tempfile.TemporaryDirectory() as w:
+            (Path(w) / "art.js").write_text(art, encoding="utf-8")
+            (Path(w) / "index.html").write_text('<script src="art.js"></script>', encoding="utf-8")
+            g = self._gate_with_branch("main", web=w, priv_edit=project("cases"))
+            cases = g.names.index("cases") + 1
+            self.assertNotIn(cases, g.code_ok)                      # not a word of the code: no A9b exemption
+            self.assertIn(cases, g.code_word)
+            self.assertEqual(g.name_hits(art, weak=False), set())
+            self.assertIn(cases, g.name_hits(art))                  # data, titles: substring as before
+            self.assertIn(cases, g.name_hits("for (const cases of x) {}", weak=False))   # a word of code: still found
+            inline = lambda x: x.replace("</body>", f"<script>\n{art}</script></body>", 1)
+            self.assertEqual(self._page_problems(g, inline), [])
+            rows = {
+                "word in other script": lambda x: x.replace("</body>", "<script>const cases = 1;</script></body>", 1),
+                "across ids in other script": lambda x: x.replace("</body>", f"<script>{art}</script></body>", 1),
+                "text node": lambda x: inline(x).replace("<main>", "<main><p>showcases</p>", 1),
+                "attribute": lambda x: inline(x).replace("<main>", '<main><p title="test-cases">a</p>', 1),
+                "entity in markup": lambda x: inline(x).replace("<main>", "<main><p>c&#97;ses</p>", 1),
+                "data: public title": lambda x: inline(x).replace("handle empty mapping rule", "handle showcases rule", 1),
+            }
+            for name, edit in rows.items():
+                with self.subTest(name):
+                    self.assertTrue(hit(self._page_problems(g, edit), cases), name)
+            # listed by the owner as a term: substring in code too
+            gt = self._gate_with_branch("main", ["cases"], web=w, priv_edit=project("cases"))
+            self.assertNotIn(gt.names.index("cases") + 1, gt.code_word)
+            self.assertTrue(self._page_problems(gt, inline))
+            # a private commit's URL host stays strong
+            gh = self._gate_with_branch("main", web=w, priv_edit=project("zebrafin", url="http://cases/o/r/commit/abc1234"))
+            self.assertNotIn(gh.names.index("cases") + 1, gh.code_word)
+            self.assertTrue(gh.name_hits("fetch(host.cases)", weak=False))   # hosts were whole-word before A9c too
+            # review M1: a multiword derived name keeps the substring match in code (written run together there)
+            joined = "const myzorbquillet = 1;\n"
+            (Path(w) / "art.js").write_text(art + joined, encoding="utf-8")
+            gm = self._gate_with_branch("main", web=w, priv_edit=project("zorb-quillet"))
+            zq = gm.names.index("zorb-quillet") + 1
+            self.assertNotIn(zq, gm.code_word)
+            self.assertIn(zq, gm.name_hits(joined, weak=False))
+            (Path(w) / "art.js").write_text(art, encoding="utf-8")
+            # review L1: an explicit match = "substring" for the name is kept in code
+            terms = json.loads((RT / "context" / "terms.json").read_text(encoding="utf-8"))
+            priv = json.loads((RT / "context" / "private.json").read_text(encoding="utf-8"))
+            project("cases")(priv)
+            orig = vp.WEB_DIR
+            vp.WEB_DIR = Path(w)
+            try:
+                gs = vp.Gate(dict(terms, match=dict(terms.get("match", {}), cases="substring")), priv,
+                             vp.load_toml(RT / "context" / "public.toml"))
+            finally:
+                vp.WEB_DIR = orig
+            self.assertNotIn(gs.names.index("cases") + 1, gs.code_word)
+            self.assertIn(gs.names.index("cases") + 1, gs.name_hits(art, weak=False))
+            # keywords and privateProjects listing the word: substring in code too
+            terms = json.loads((RT / "context" / "terms.json").read_text(encoding="utf-8"))
+            priv = json.loads((RT / "context" / "private.json").read_text(encoding="utf-8"))
+            project("cases")(priv)
+            orig = vp.WEB_DIR
+            vp.WEB_DIR = Path(w)
+            try:
+                for key in ("keywords", "privateProjects"):
+                    with self.subTest(key):
+                        cfg = vp.load_toml(RT / "context" / "public.toml")
+                        cfg[key] = list(cfg.get(key, [])) + ["cases"]
+                        gl = vp.Gate(terms, priv, cfg)
+                        self.assertNotIn(gl.names.index("cases") + 1, gl.code_word)
+                        self.assertTrue(hit(self._page_problems(gl, inline), gl.names.index("cases") + 1))
+            finally:
+                vp.WEB_DIR = orig
+
     def test_commit_ids_in_branch_names_stay_strong(self):
         """R08 security review L1: a branch part that is also a private commit id (fix/deadbee1-x) is never weak."""
         def commit(priv):
