@@ -9,7 +9,7 @@
 # Machines: optional per code. role / os / label for machines without a probe; location (private);
 # icon and color for the page (both public). icon: laptop | desktop | server | vm | nas | mini | cloud | pi;
 # color: blue | green | paper | violet | orange | cyan | yellow | red.
-[machines.rp05]
+[machines.rp-05]
 label = "<PUBLIC_NAME>"
 location = "<LOCATION>"           # private view only: a badge next to os / role, never published
 icon = "laptop"
@@ -27,13 +27,13 @@ color = "blue"
 
 # [beszel] comes from the BESZEL_URL / BESZEL_USER variables; only the map goes here.
 [beszel.map]                  # Beszel system name -> machine code; unmapped systems are dropped
-"<BESZEL_SYSTEM_NAME>" = "rp05"
+"<BESZEL_SYSTEM_NAME>" = "rp-05"
 
 [uptimepage]                  # service monitors
 token_env = "UPTIMEPAGE_TOKEN"   # a key with scope targets:read only
-machine = "rp03"
+machine = "rp-03"
 # org = "<ORG_SLUG>"          # only if the key is not bound to one organisation
 
 [docker]                      # container run state, through the bundled socket proxy
 url = "http://docker-proxy:2375"
-machine = "rp03"
+machine = "rp-03"
