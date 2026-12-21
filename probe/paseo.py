@@ -9,10 +9,14 @@ The daemon is trusted only as far as the contract: an unexpected protocol shape,
 a missing `usageSources` feature or a failed request means "no samples this run", never a crash and
 never a guess. Nothing printed here carries a token, an account label or a source label.
 
-Protocol (Paseo v0.20, validated against a live daemon):
-  - the credential is `<paseo_home>/local-credential`, rewritten on every daemon start and deleted
-    when it stops, so it is read fresh for every run and ignored afterwards;
-  - a plain HTTP upgrade on 127.0.0.1 with `Host: localhost:<port>`; JSON text frames, client frames
+Protocol (Paseo v0.20 and v0.22, validated against live daemons):
+  - v0.22: the daemon publishes an owner Unix socket as `ownerEndpoint` in `<paseo_home>/paseo.pid`
+    and admits a connection on it as the owner without any token (only the daemon's user can open
+    it), so the hello carries no `auth`;
+  - v0.20: no owner socket; the credential is `<paseo_home>/local-credential`, rewritten on every
+    daemon start and deleted when it stops, so it is read fresh for every run and ignored afterwards,
+    and sent in the hello over TCP to `paseo_url`;
+  - a plain HTTP upgrade with `Host: localhost:<port>`; JSON text frames, client frames
     masked, server frames unmasked (RFC 6455, the minimum needed);
   - `hello` names a dedicated client id, then the daemon's first `session/status` carries
     `payload.features.usageSources`; `usage.list_reports.request` (no `forceRefresh`, no `agentId`)
@@ -90,6 +94,12 @@ def credential(home):
     except OSError:
         return None
     return token or None
+
+
+def owner_endpoint(home):
+    """Paseo v0.22+: the daemon's owner Unix socket, read fresh from paseo.pid (it moves on restart)."""
+    ep = _read_json(Path(home) / "paseo.pid").get("ownerEndpoint")
+    return ep if isinstance(ep, str) and ep.startswith("/") else None
 
 
 class _Socket:
@@ -199,9 +209,11 @@ def _request_reports(sock, token):
 
     Fail-closed on purpose: an older daemon (no `usageSources` feature) or a different API must
     never be read as "this account has no quota"."""
-    sock.send({"type": "hello", "clientId": CLIENT_ID, "clientType": "cli", "protocolVersion": 1,
-               "auth": {"kind": "localCredential", "token": token},
-               "capabilities": {"evolvableHelloRejection": True}})
+    hello = {"type": "hello", "clientId": CLIENT_ID, "clientType": "cli", "protocolVersion": 1,
+             "capabilities": {"evolvableHelloRejection": True}}
+    if token:                                           # v0.20; the owner socket needs none
+        hello["auth"] = {"kind": "localCredential", "token": token}
+    sock.send(hello)
     asked, reports = False, []
     while True:
         raw = sock.recv()
@@ -342,9 +354,10 @@ def collect(cfg, now=None, warn=None):
     root = Path(home).expanduser()
     if not root.is_dir():
         return [], []                              # Paseo is not installed on this machine: quiet
-    token = credential(root)
-    if not token:
-        note("paseo: no local credential (the daemon is not running?)")
+    endpoint = owner_endpoint(root)
+    token = None if endpoint else credential(root)
+    if not endpoint and not token:
+        note("paseo: no owner socket or local credential (the daemon is not running?)")
         return [], []
     url = cfg.get("paseo_url", DEFAULT_URL) or DEFAULT_URL
     now = now if now is not None else time.time()
@@ -354,7 +367,16 @@ def collect(cfg, now=None, warn=None):
         note("paseo: paseo_url must be a ws:// URL; skipped")
         return [], []
     try:
-        sock = socket.create_connection((parts.hostname, parts.port or 80), timeout=DEADLINE)
+        if endpoint:
+            sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            sock.settimeout(DEADLINE)
+            try:
+                sock.connect(endpoint)
+            except OSError:
+                sock.close()
+                raise
+        else:
+            sock = socket.create_connection((parts.hostname, parts.port or 80), timeout=DEADLINE)
     except OSError as e:
         note(f"paseo: cannot reach the daemon ({type(e).__name__})")
         return [], []
