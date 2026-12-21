@@ -1,4 +1,4 @@
-# Runs the repository's own checks (AGENTS.md "Validation") on every pull request and on pushes
+# Runs the repository's own checks on every pull request and on pushes
 # to dev and main. Standard library only: nothing is installed beyond Python 3.12.
 name: test
 

@@ -65,19 +65,18 @@ The private view is not redacted and has no login of its own: the only way in fr
 
 1. **Export** (`hub/export.py`): the public page is rebuilt from `schema/public_fields.json`, never trimmed from the private one. Private repositories, projects, services and devices become same-length placeholders before any styling; CSS blur is never treated as a privacy boundary. Commit titles lose secrets, e-mail addresses, IPs, paths and every private name.
 2. **Publish gate** (`scripts/verify_public.py`): an independent checker with its own rules compares the output with the real private names, then scans for addresses, keys and outside resources. Any hit rejects the publish; its messages show ordinals, never the values. Red-team samples in `tests/redteam/` must all be blocked.
-3. **Repository hygiene**: real data and environment details live only in a git-ignored `.local/`; a pre-commit hook (`scripts/privacy_scan.py`, installed per clone as in [`install-probe.md`](docs/runbooks/install-probe.md), with your own term list) rejects commits that contain private terms; when `web/` is staged it also runs the gate's own word matcher over the shipped page code (`scripts/check_web_terms.py`), so an edit that would stop publishing is caught at commit time.
+3. **Repository hygiene**: real data and environment details live only in a git-ignored `.local/`; a pre-commit hook (`scripts/privacy_scan.py`, installed per clone as a pre-commit hook, with your own term list) rejects commits that contain private terms; when `web/` is staged it also runs the gate's own word matcher over the shipped page code (`scripts/check_web_terms.py`), so an edit that would stop publishing is caught at commit time.
 
 ## Deploy your own
 
-| Step | Guide |
+| Piece | Start from |
 |---|---|
-| Hub on a Coolify host, behind Pangolin | [`deploy/README.md`](deploy/README.md), [`docs/runbooks/deploy-hub.md`](docs/runbooks/deploy-hub.md) |
-| Pangolin CLI site and the two public resources | [`docs/runbooks/install-pangolin.md`](docs/runbooks/install-pangolin.md) |
-| Probe and its schedule (today: `<probe-host>`) | [`docs/runbooks/install-probe.md`](docs/runbooks/install-probe.md) |
-| Beszel agent for machine stats | [`docs/runbooks/install-beszel-agent.md`](docs/runbooks/install-beszel-agent.md) |
+| Hub, publisher and Docker proxy (Docker Compose; Coolify in Raw mode works) | [`docker-compose.yaml`](docker-compose.yaml), [`.env.example`](.env.example) |
+| Data sources, machines, account codes | [`deploy/hub.example.toml`](deploy/hub.example.toml) (goes into `ATHRBOX_HUB_TOML`) |
+| Probe on each computer | `python3 -m probe --help`; its settings are described in [`probe/__main__.py`](probe/__main__.py) |
 | Public snapshot settings | [`docs/public.example.toml`](docs/public.example.toml) |
-| Cloudflare Pages Direct Upload | [`docs/runbooks/publish-cloudflare.md`](docs/runbooks/publish-cloudflare.md) |
-| Publisher (driver, token, repo, domain, schedule) | [`hub/publish.py`](hub/publish.py) (module docstring), [`docker-compose.yaml`](docker-compose.yaml) |
+| Publisher (Cloudflare Pages or gh-pages, token, schedule) | [`hub/publish.py`](hub/publish.py) (module docstring) |
+| Data contract | [`schema/CONTRACT.md`](schema/CONTRACT.md) |
 
 Requirements: Python 3.12 (standard library only), Docker Compose on the deploy host (Coolify), and a Pangolin instance with a public domain. GitHub, Beszel, Uptimepage and Gitea are optional data sources; Cloudflare Pages is an optional publisher target.
 
