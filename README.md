@@ -35,7 +35,7 @@ Five pages (Overview, Usage, Code, Machines, Services), each panel expandable, i
 </tr>
 </table>
 
-The screenshots still show upstream glassbox's demo snapshot. Retake them with `scripts/screenshots.sh <base-url>` against a redacted public snapshot, never the private view (1440×900). It loads each page with `?t=8`, the page's still frame, so KPI numbers show their final values and the background art is not mid-animation.
+Overview, Usage and Machines show AthuriumBox's own public snapshot; Code and Services still show upstream glassbox's demo. Retake screenshots with `scripts/screenshots.sh <base-url>` against a redacted public snapshot, never the private view (1440×900). It loads each page with `?t=8`, the page's still frame, so KPI numbers show their final values and the background art is not mid-animation.
 
 ## How it works
 
