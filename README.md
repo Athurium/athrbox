@@ -4,7 +4,7 @@
 
 **A self-hosted dashboard for your AI coding agents' usage, quotas and machines.**
 
-See what Claude Code, Codex, Antigravity and OpenCode are doing across all your computers, in one page.
+See what Claude Code, Codex, Antigravity, OpenCode and Qoder are doing across all your computers, in one page.
 You get a full private view behind SSO, and a cleaned-up public snapshot you can share.
 
 **Live public snapshot: [status.warisul.com](https://status.warisul.com)**
@@ -23,6 +23,8 @@ You get a full private view behind SSO, and a cleaned-up public snapshot you can
 | **Code** | Contribution heatmap, recent commits, which days and hours you work | Local `git log`, plus GitHub or Gitea if you connect them |
 | **Machines** | CPU, memory, disk, uptime and online state, with 24 hours of history | [Beszel](https://beszel.dev), through a read-only account |
 | **Services** | Your containers and uptime monitors, grouped by service | Uptimepage, Beszel and a read-only Docker API |
+
+Qoder CLI shows usage and cost only, with no quota. Its logs contain no token counts, so AthuriumBox works out the input tokens from how full the context window was. Output tokens aren't recorded, so Qoder's real cost is higher than shown.
 
 There are five pages: Overview, Usage, Code, Machines and Services. Every panel can be expanded.
 
