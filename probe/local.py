@@ -108,9 +108,10 @@ def git_activity(conn, cfg):
 
 # ------------------------------------------------------------------------------ runtimes
 AGENTS = {"claude-code": ("claude", ["claude", "--version"]), "codex": ("codex", ["codex", "--version"]),
-          "antigravity": ("agy", ["agy", "--version"]), "opencode": ("opencode", ["opencode", "--version"])}
+          "antigravity": ("agy", ["agy", "--version"]), "opencode": ("opencode", ["opencode", "--version"]),
+          "qoder": ("qodercli", ["qodercli", "--version"])}
 ROOTS = {"claude-code": ("claude_roots", "*.jsonl"), "codex": ("codex_roots", "*.jsonl"),
-         "antigravity": ("antigravity_roots", "*.db")}
+         "antigravity": ("antigravity_roots", "*.db"), "qoder": ("qoder_roots", "*.jsonl")}
 
 
 def _process_names():

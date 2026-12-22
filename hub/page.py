@@ -25,7 +25,7 @@ from probe import pricing
 from . import db, opencode
 
 UTC = timezone.utc
-AGENTS = ("claude-code", "codex", "antigravity", "opencode")
+AGENTS = ("claude-code", "codex", "antigravity", "opencode", "qoder")
 STALE = 15 * 60                       # seconds without a probe report before runtimes go grey
 TREND_DAYS = 30
 DETAIL_DAYS = 90                      # usageDays and code.commits
