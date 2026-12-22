@@ -4,7 +4,7 @@
 
 **A self-hosted dashboard for your AI coding agents' usage, quotas and machines.**
 
-See what Claude Code, Codex, Antigravity and OpenCode are doing across all your computers, in one page.
+See what Claude Code, Codex, Antigravity, OpenCode and Qoder are doing across all your computers, in one page.
 You get a full private view behind SSO, and a cleaned-up public snapshot you can share.
 
 **Live public snapshot: [status.warisul.com](https://status.warisul.com)**

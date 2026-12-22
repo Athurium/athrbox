@@ -30,7 +30,7 @@ def usage(conn, machine, days=3, now=None, aliases=None):
     sql = ("SELECT ts, agent, model, cwd, input, output, cache_read, cache_write5m, cache_write1h, "
            "reasoning, cost FROM requests WHERE ts >= ? AND ts < ?")
     for ts, agent, model, cwd, i, o, cr, w5, w1, rs, cost in conn.execute(sql, (lo, hi + "~")):
-        if agent == "opencode" and isinstance(model, str) and "/" in model:
+        if agent in ("opencode", "qoder") and isinstance(model, str) and "/" in model:
             model = model.rsplit("/", 1)[-1]
         h = _hour(ts)
         if not (_zulu(frm) <= h < _zulu(to)):
