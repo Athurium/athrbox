@@ -1,4 +1,4 @@
-"""Parse Claude Code, Codex, Antigravity and OpenCode transcripts into de-duplicated request rows (PLAN §4).
+"""Parse Claude Code, Codex, Antigravity, OpenCode and Qoder transcripts into de-duplicated request rows (PLAN §4).
 
 JSONL files are read incrementally: each file remembers how many bytes were consumed, and
 only complete lines are parsed. A file that shrank or was replaced is re-read from 0;
@@ -499,6 +499,37 @@ def scan_opencode(conn, db_path, stats, warn=None):
     conn.commit()
 
 
+# ---------------------------------------------------------------------------- Qoder
+# Transcripts look like Claude's, but every token field is 0. The prompt size is still there:
+# context_usage_ratio is the prompt over the model's window, to six decimals.
+# shortcut: every model seen has a 1M window, make it per model when Qoder serves a smaller one
+_QODER_WINDOW = 1_000_000
+# Kept apart from OpenCode's models of similar names: stored and priced as qoder/<id>, like provider/id above.
+_QODER_MODELS = {"dfmodel": "deepseek-v4.1-flash-1214", "dmodel": "deepseek-v4.1-pro", "kmodel_latest": "kimi-k3.1-pro"}
+
+
+def qoder_rows(rec, st, born):
+    """Yield the request row of one Qoder record; st carries the file's previous prompt size and model.
+    What the previous prompt already held counts as cacheRead, the growth as input (an estimate; their sum
+    is Qoder's own figure). Output is not recorded by Qoder and stays 0."""
+    msg = rec.get("message")
+    if rec.get("type") != "assistant" or not isinstance(msg, dict) or not isinstance(msg.get("usage"), dict):
+        return
+    u, ts = msg["usage"], rec.get("timestamp")
+    rid, ratio, code = u.get("request_id") or msg.get("id"), u.get("context_usage_ratio"), msg.get("model")
+    if not isinstance(rid, str) or not isinstance(ts, str) or not isinstance(code, str):
+        return
+    if isinstance(ratio, bool) or not isinstance(ratio, (int, float)) or not 0 < ratio <= 1:
+        return
+    prompt = round(ratio * _QODER_WINDOW)
+    # another model, or a prompt that shrank (compaction), starts a new cache
+    cached = st.get("prompt", 0) if st.get("model") == code and prompt >= st.get("prompt", 0) else 0
+    st["prompt"], st["model"] = prompt, code
+    model = _QODER_MODELS.get(code) or _base_model(code)
+    yield _row("q:" + rid[:200], "qoder", ts, "qoder/" + model if _MODEL_ID.fullmatch(model) else "other",
+               rec.get("sessionId"), rec.get("cwd"), born, prompt - cached, 0, cached, 0, 0, 0)
+
+
 # ---------------------------------------------------------------------------- scanning
 def _files(roots):
     for root in roots:
@@ -507,11 +538,11 @@ def _files(roots):
             yield from root.rglob("*.jsonl")
 
 
-def scan(conn, claude_roots, codex_roots, progress=None, antigravity_roots=(), opencode_db=None):
+def scan(conn, claude_roots, codex_roots, progress=None, antigravity_roots=(), opencode_db=None, qoder_roots=()):
     """Bring the requests table up to date. Returns counters."""
     stats = {"files": 0, "read": 0, "bytes": 0, "rows": 0}
     known = {r[0]: r[1:] for r in conn.execute("SELECT path, mtime, size, offset, state FROM files")}
-    for agent, roots in (("claude-code", claude_roots), ("codex", codex_roots)):
+    for agent, roots in (("claude-code", claude_roots), ("codex", codex_roots), ("qoder", qoder_roots)):
         for path in _files(roots):
             stats["files"] += 1
             try:
@@ -536,7 +567,7 @@ def scan(conn, claude_roots, codex_roots, progress=None, antigravity_roots=(), o
                     consumed += len(line)
                     if len(line) > MAX_LINE:
                         continue
-                    if agent == "claude-code":
+                    if agent in ("claude-code", "qoder"):
                         if b'"usage"' not in line:
                             continue
                     elif not (b"token_usage_record" in line or b"token_count" in line
@@ -548,7 +579,10 @@ def scan(conn, claude_roots, codex_roots, progress=None, antigravity_roots=(), o
                         continue
                     if not isinstance(rec, dict):
                         continue
-                    rows = claude_rows(rec, born) if agent == "claude-code" else codex_rows(rec, fst, born)
+                    if agent == "claude-code":
+                        rows = claude_rows(rec, born)
+                    else:
+                        rows = (qoder_rows if agent == "qoder" else codex_rows)(rec, fst, born)
                     batch.extend(rows)
             if batch:
                 conn.executemany(state.UPSERT, batch)

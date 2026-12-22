@@ -14,6 +14,7 @@ Config (TOML, optional; defaults shown):
     codex_roots = ["~/.codex/sessions"]
     antigravity_roots = ["~/.gemini/antigravity-cli/conversations"]
     opencode_db = "~/.local/share/opencode/opencode.db"   # one database for all OpenCode sessions
+    qoder_roots = ["~/.qoder/projects"]
     claude_quota_samples = []           # statusline tap output files (scripts/statusline-tap.sh)
     antigravity_quota_samples = []      # Antigravity statusline tap output (scripts/agy-statusline-tap.sh)
     paseo_home = "~/.paseo"             # Paseo's home; its cached usage reports add quota for every
@@ -50,7 +51,7 @@ from . import local, logs, pricing, quota, report, state
 DEFAULTS = {"machine": "A", "tz": "Asia/Tokyo", "state": "~/.athrBOX/probe.sqlite",
             "claude_roots": ["~/.claude/projects"], "codex_roots": ["~/.codex/sessions"],
             "antigravity_roots": ["~/.gemini/antigravity-cli/conversations"],
-            "opencode_db": "~/.local/share/opencode/opencode.db", "ssh_aliases": {},
+            "opencode_db": "~/.local/share/opencode/opencode.db", "qoder_roots": ["~/.qoder/projects"], "ssh_aliases": {},
             "claude_quota_samples": [], "antigravity_quota_samples": [], "account_salt": "athrBOX",
             "paseo_home": "~/.paseo", "paseo_url": "ws://127.0.0.1:6767/ws",
             "pangolin_token_file": "",
@@ -67,7 +68,7 @@ def load_config(path):
 
 
 def cmd_scan(conn, cfg, args):
-    for w in logs.sync_warnings(cfg["claude_roots"] + cfg["codex_roots"] + cfg["antigravity_roots"]
+    for w in logs.sync_warnings(cfg["claude_roots"] + cfg["codex_roots"] + cfg["antigravity_roots"] + cfg["qoder_roots"]
                                 + ([cfg["opencode_db"]] if cfg.get("opencode_db") else [])):
         print("warning:", w, file=sys.stderr)
     pricing_changed = state.get_meta(conn, "pricing") != pricing.VERSION
@@ -78,7 +79,8 @@ def cmd_scan(conn, cfg, args):
     s = logs.scan(conn, cfg["claude_roots"], cfg["codex_roots"],
                   progress=lambda s: print(f"  … {s['read']} files read, {s['bytes'] / 1e9:.2f} GB, {s['rows']} rows",
                                            file=sys.stderr),
-                  antigravity_roots=cfg["antigravity_roots"], opencode_db=cfg.get("opencode_db"))
+                  antigravity_roots=cfg["antigravity_roots"], opencode_db=cfg.get("opencode_db"),
+                  qoder_roots=cfg["qoder_roots"])
     if pricing_changed:
         state.set_meta(conn, "pricing", pricing.VERSION)
         conn.commit()
