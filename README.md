@@ -24,6 +24,8 @@ You get a full private view behind SSO, and a cleaned-up public snapshot you can
 | **Machines** | CPU, memory, disk, uptime and online state, with 24 hours of history | [Beszel](https://beszel.dev), through a read-only account |
 | **Services** | Your containers and uptime monitors, grouped by service | Uptimepage, Beszel and a read-only Docker API |
 
+Qoder CLI shows usage and cost only, with no quota. Its logs contain no token counts, so AthuriumBox works out the input tokens from how full the context window was. Output tokens aren't recorded, so Qoder's real cost is higher than shown.
+
 There are five pages: Overview, Usage, Code, Machines and Services. Every panel can be expanded.
 
 <table>
