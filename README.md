@@ -33,7 +33,7 @@ You get a full private view behind SSO, and a cleaned-up public snapshot you can
 | Antigravity | yes | 5-hour, weekly | Paseo or its status line |
 | OpenCode | yes | 5-hour, weekly, monthly | OpenCode Go API (`OPENCODE_GO_KEY`), or Paseo |
 | Qoder | estimated | none | – |
-| Mistral Vibe | yes, request counts approximate | weekly, monthly | Mistral API (`MISTRAL_API_KEY`), or Paseo (monthly only for now) |
+| Mistral Vibe | yes, request counts approximate | weekly, monthly, and the plan's monthly API allowance | Mistral API (`MISTRAL_API_KEY`), or Paseo (Vibe monthly only for now) |
 
 - **Qoder:** its logs contain no token counts, so AthuriumBox works out the input tokens from how full the context window was. Output tokens aren't recorded, so Qoder's real cost is higher than shown.
 - **Mistral Vibe:** it keeps only a running token total per session, so the probe records how much each total grew since its last scan. Tokens are complete, but the request count is the number of scans that found new usage. If you switch models between two scans, those tokens are priced as the newer model. A Mistral API key can also make paid requests, so keep it only on the hub.
