@@ -205,8 +205,11 @@ def _quota(conn, cfg, iso, warnings):
     for acct, agent, _w, t, _p, _r in latest:
         newest[acct, agent] = max(newest[acct, agent], t)
     own = _own_accounts(cfg)
+    # hub/opencode.py stores plan and quota together and removes the plan when the subscription has ended.
+    ended = "opencode" in own and not conn.execute(
+        "SELECT 1 FROM plans WHERE account=? AND agent='opencode'", (opencode.ACCOUNT,)).fetchone()
     for acct, agent, win, t, pct, reset in latest:
-        if own.get(agent, acct) != acct:
+        if own.get(agent, acct) != acct or (ended and agent == "opencode"):
             continue
         # A window that has reset while the same account kept reporting other windows is no longer reported
         # (the plan dropped it, e.g. Claude's 5h on a plan without one): hide it. It comes back with its
