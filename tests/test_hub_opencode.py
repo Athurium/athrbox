@@ -93,13 +93,29 @@ class OpenCodeGoTest(unittest.TestCase):
         self.assertEqual([r[2] for r in self.quota()], ["7d"])
 
     def test_an_error_stores_nothing_and_never_shows_the_key(self):
-        fake = Fake(status=403, body={"type": "error", "error": {"type": "EntitlementError",
-                                                                  "message": "OpenCode Go subscription required."}})
+        fake = Fake(status=500, body={"type": "error"})
         out = opencode.run(self.conn, {"opencode_go": {"url": fake.url}})
         fake.close()
-        self.assertEqual(out, {"error": "HTTPError 403"})
+        self.assertEqual(out, {"error": "HTTPError 500"})
         self.assertNotIn(KEY, json.dumps(out))
         self.assertEqual(self.quota(), [])
+
+    def test_an_ended_plan_hides_the_quota_until_it_is_back(self):
+        def shown():
+            p = page.build(self.conn, {})
+            return len([q for q in p["quota"] if q["agent"] == "opencode"]), [x["plan"] for x in p["plans"]]
+        self.collect(Fake())
+        for body in ({"error": {"type": "Blocked"}}, ["x"], {"error": None}):      # a 403 that is not about the plan
+            fake = Fake(status=403, body=body)
+            self.assertEqual(opencode.run(self.conn, {"opencode_go": {"url": fake.url}}), {"error": "HTTPError 403"})
+            fake.close()
+        self.assertEqual(shown(), (3, ["Go"]))
+        ended = {"type": "error", "error": {"type": "EntitlementError", "message": "OpenCode Go subscription required."}}
+        self.assertEqual(self.collect(Fake(status=403, body=ended)), {"skipped": "no Go plan"})
+        self.assertEqual(shown(), (0, []))
+        self.assertEqual(len(self.quota()), 3)                      # hidden, not deleted
+        self.collect(Fake())
+        self.assertEqual(shown(), (3, ["Go"]))
 
     def test_the_page_shows_the_hubs_opencode_account_instead_of_paseos(self):
         self.collect(Fake())
