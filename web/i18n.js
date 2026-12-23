@@ -134,6 +134,7 @@ window.ATHRBOX_I18N = {
   "win.7d": "7 days",
   "win.5h": "5 hours",
   "win.30d": "30 days",
+  "win.api-30d": "API, 30 days",
   "mach.title": "Machines",
   "mach.onlineN": "{a}/{b} online",
   "mach.src": "Beszel · 24h",

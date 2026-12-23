@@ -32,7 +32,7 @@ function costDelta(cost, avg){
 
 /* overview quota strip: accounts at risk open up, calm ones fold into chips; faint cells project the
    current pace to the reset; an old sample (a manual Paseo refresh) carries its age */
-const QW = {'5h': 0, '7d': 1, '30d': 2}, STALE_MS = 45 * 6e4;
+const QW = {'5h': 0, '7d': 1, '30d': 2, 'api-30d': 3}, STALE_MS = 45 * 6e4;
 function qproj(q){ const P_ = G.pace(q, D.T0); return {P_, pj: q.usedPct > 0 ? q.usedPct / P_.e : 0}; }
 function qcells(q, w, nr){
   const {P_, pj} = qproj(q), p = 5, nc = Math.max(1, Math.floor(w / p)), u = Math.round(q.usedPct / 100 * nc);

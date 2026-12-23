@@ -3,7 +3,7 @@
 GET https://api.mistral.ai/v1/billing/budget with an API key from an env var (default MISTRAL_API_KEY)
 answers `vibe_budget`: the monthly allowance, and in `windows` the shorter ones inside it (`week`, on
 some plans `5h`). They become quota rows for one fixed account (ACCOUNT; give it a code in [accounts]).
-`api_budget` is the separate allowance for direct API calls, not Vibe usage, and is not read.
+`api_budget` is the plan's separate monthly allowance for direct API calls, not Vibe usage: window `api-30d`.
 GET /v1/billing/subscription names the plan (PLANS).
 
 While the key is set, the page shows this account's Vibe windows only, not the monthly one a probe
@@ -17,7 +17,7 @@ from . import ingest, monitors, opencode
 URL = "https://api.mistral.ai/v1/billing/budget"
 ACCOUNT = "a_mistral_vibe"
 AGENT = "mistral-vibe"
-WINDOWS = {"5h": "5h", "week": "7d", "month": "30d"}
+WINDOWS = {"5h": "5h", "week": "7d", "month": "30d", "api_month": "api-30d"}
 # Mistral's plan codes under the names it sells them by, as in Vibe's own code (3.2.8); another code is not shown.
 PLANS = {"FREE": "Free", "INDIVIDUAL": "Pro", "MAX": "Max", "EDU": "Student", "TEAM": "Team"}
 
@@ -35,15 +35,16 @@ def collect(conn, cfg, now=None):
     budget = body.get("vibe_budget") if isinstance(body, dict) else None
     if not isinstance(budget, dict):
         raise ValueError("mistral: unexpected response")
-    if budget.get("included") is False:             # a plan without Vibe: its 0% is not a quota
-        raise ValueError("mistral: no Vibe allowance")
     now = now or datetime.now(timezone.utc)
     sampled = now.strftime("%Y-%m-%dT%H:%M:%SZ")
     # The month comes from the budget itself: `windows` is an optional field and only repeats it.
-    meters = [("month", budget.get("usage_percentage"), budget.get("reset_at"))]
-    listed = budget.get("windows")
+    # A budget the plan does not include is left out: its 0% is not a quota.
+    meters = [(name, b.get("usage_percentage"), b.get("reset_at"))
+              for name, b in (("month", budget), ("api_month", body.get("api_budget")))
+              if isinstance(b, dict) and b.get("included") is not False]
+    listed = budget.get("windows") if budget.get("included") is not False else None
     meters += [(w.get("name"), w.get("usage_percentage"), w.get("resets_at"))
-               for w in (listed if isinstance(listed, list) else []) if isinstance(w, dict) and w.get("name") != "month"]
+               for w in (listed if isinstance(listed, list) else []) if isinstance(w, dict) and w.get("name") in ("week", "5h")]
     rows = []
     for name, pct, resets in meters:
         window = WINDOWS.get(name) if isinstance(name, str) else None
