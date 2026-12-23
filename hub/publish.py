@@ -33,7 +33,7 @@ ATHRBOX_PUBLISH_<KEY> environment variables override it (tests):
     ATHRBOX_PUBLISH_PROBESTALE seconds without a probe report before an online machine counts as
                               stale (ping_probes), default 1800 (two probe intervals), 900..86400
 
-    python -m hub.publish [--once | --loop]
+    python -m hub.publish [--loop]        # without --loop: publish once and exit
     python -m hub.publish --check-config public.toml|terms.json|settings.toml < FILE
         # would this image accept it? For settings.toml this validates the selected driver.
 """
