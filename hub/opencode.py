@@ -9,9 +9,12 @@ While the key is set, the page shows this account's OpenCode windows and plan on
 probe relays from Paseo (hub/page.py), so one subscription never shows as two accounts.
 
 Fail-closed: no key means skipped; an HTTP error, a timeout or an unexpected shape stores nothing
-(the previous samples stay). The key is never logged; errors are reported by type and status only.
+(the previous samples stay). Only OpenCode's own "no Go plan" answer (HTTP 403, EntitlementError) removes
+the stored plan, and the page then hides this account's quota until a plan answers again. The key is never logged; errors are reported by type and status only.
 """
+import json
 import os
+import urllib.error
 from datetime import datetime, timezone
 
 from . import ingest, monitors
@@ -31,7 +34,14 @@ def collect(conn, cfg, now=None):
     k = key(cfg)
     if not k:
         return {"skipped": "not configured"}
-    body = monitors._get((cfg.get("opencode_go") or {}).get("url", URL), {"Authorization": "Bearer " + k})
+    try:
+        body = monitors._get((cfg.get("opencode_go") or {}).get("url", URL), {"Authorization": "Bearer " + k})
+    except urllib.error.HTTPError as e:
+        if not _no_plan(e):
+            raise
+        with conn:
+            conn.execute("DELETE FROM plans WHERE account=? AND agent='opencode'", (ACCOUNT,))
+        return {"skipped": "no Go plan"}
     usage = body.get("usage") if isinstance(body, dict) else None
     if not isinstance(usage, dict):
         raise ValueError("opencode: unexpected response")
@@ -56,6 +66,17 @@ def collect(conn, cfg, now=None):
         conn.execute("INSERT INTO plans(account, agent, plan, seen) VALUES(?,?,?,?) ON CONFLICT(account, agent) "
                      "DO UPDATE SET plan=excluded.plan, seen=excluded.seen", (ACCOUNT, "opencode", PLAN, now.timestamp()))
     return {"windows": len(rows)}
+
+
+def _no_plan(e):
+    """True only for OpenCode's own answer; a proxy or firewall can send a 403 too."""
+    if e.code != 403:
+        return False
+    with e:
+        try:
+            return json.loads(e.read())["error"]["type"] == "EntitlementError"
+        except (ValueError, KeyError, TypeError):
+            return False
 
 
 def run(conn, cfg, collect=collect):
