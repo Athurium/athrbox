@@ -57,6 +57,8 @@ services:
       UPTIMEPAGE_TOKEN: "${UPTIMEPAGE_TOKEN:-}"
       # OpenCode Go key: the hub reads Go's 5-hour, weekly and monthly quota (replaces Paseo's OpenCode numbers).
       OPENCODE_GO_KEY: "${OPENCODE_GO_KEY:-}"
+      # Mistral API key: the hub reads Mistral Vibe's weekly and monthly quota (replaces Paseo's monthly number).
+      MISTRAL_API_KEY: "${MISTRAL_API_KEY:-}"
       GITHUB_TOKEN: "${GITHUB_TOKEN:-}"
       GITEA_MAIN_TOKEN: "${GITEA_MAIN_TOKEN:-}"
     volumes:

@@ -4,7 +4,7 @@
     python -m hub [--config FILE] machine add ID --role dev|work|deploy|gitea --os macos|windows|linux
                                                   # prints a new token once; only its hash is stored
     python -m hub [--config FILE] machine rebaseline ID   # accept shrinking history from ID for 1 hour
-    python -m hub [--config FILE] collect [github|gitea|monitors|opencode|all]
+    python -m hub [--config FILE] collect [github|gitea|monitors|opencode|mistral|all]
     python -m hub [--config FILE] page [--out FILE]      # print the private athrBOX.page/1 (also served at / and /page.json)
 
 Config (TOML, optional; defaults shown):
@@ -23,6 +23,7 @@ Config (TOML, optional; defaults shown):
     [uptimepage] token_env = "UPTIMEPAGE_TOKEN", machine = "C"
     [docker]  url = "http://docker-proxy:2375", machine = "C"
     [opencode_go] key_env = "OPENCODE_GO_KEY"        # optional: the key's env var is enough; quota account "a_opencode_go"
+    [mistral] key_env = "MISTRAL_API_KEY"            # optional, the same way: Mistral Vibe quota, account "a_mistral_vibe"
 """
 import argparse
 import secrets
@@ -57,7 +58,7 @@ def main(argv=None):
     rb = msub.add_parser("rebaseline")
     rb.add_argument("id")
     c = sub.add_parser("collect")
-    c.add_argument("what", nargs="?", default="all", choices=["github", "gitea", "monitors", "opencode", "all"])
+    c.add_argument("what", nargs="?", default="all", choices=["github", "gitea", "monitors", "opencode", "mistral", "all"])
     pg = sub.add_parser("page")
     pg.add_argument("--out")
     args = ap.parse_args(argv)
@@ -89,13 +90,15 @@ def main(argv=None):
         else:
             sys.stdout.write(text)
     elif args.cmd == "collect":
-        from . import monitors, opencode, sources
+        from . import mistral, monitors, opencode, sources
         if args.what in ("github", "gitea", "all"):
             sources.collect(conn, cfg, args.what)
         if args.what in ("monitors", "all"):
             print("monitors:", monitors.collect(conn, cfg))
         if args.what in ("opencode", "all"):
             print("opencode:", opencode.run(conn, cfg))
+        if args.what in ("mistral", "all"):
+            print("mistral:", mistral.run(conn, cfg))
 
 
 if __name__ == "__main__":
