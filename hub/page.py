@@ -22,10 +22,10 @@ from zoneinfo import ZoneInfo
 
 from probe import pricing
 
-from . import db, opencode
+from . import db, mistral, opencode
 
 UTC = timezone.utc
-AGENTS = ("claude-code", "codex", "antigravity", "opencode", "qoder")
+AGENTS = ("claude-code", "codex", "antigravity", "opencode", "qoder", "mistral-vibe")
 STALE = 15 * 60                       # seconds without a probe report before runtimes go grey
 TREND_DAYS = 30
 DETAIL_DAYS = 90                      # usageDays and code.commits
@@ -187,6 +187,11 @@ def _usage_day(d, day, projects):
 
 
 # ------------------------------------------------------------------------------ quota
+def _own_accounts(cfg):
+    """agent -> the account the hub reads itself, for sources with a key: it replaces what Paseo relays."""
+    return {agent: src.ACCOUNT for agent, src in (("opencode", opencode), (mistral.AGENT, mistral)) if src.key(cfg)}
+
+
 def _quota(conn, cfg, iso, warnings):
     codes = cfg.get("accounts") or {}
     out, unnamed = [], set()
@@ -199,9 +204,9 @@ def _quota(conn, cfg, iso, warnings):
     newest = defaultdict(str)
     for acct, agent, _w, t, _p, _r in latest:
         newest[acct, agent] = max(newest[acct, agent], t)
-    own_oc = opencode.ACCOUNT if opencode.key(cfg) else None   # the hub's own OpenCode Go source replaces Paseo's
+    own = _own_accounts(cfg)
     for acct, agent, win, t, pct, reset in latest:
-        if own_oc and agent == "opencode" and acct != own_oc:
+        if own.get(agent, acct) != acct:
             continue
         # A window that has reset while the same account kept reporting other windows is no longer reported
         # (the plan dropped it, e.g. Claude's 5h on a plan without one): hide it. It comes back with its
@@ -225,10 +230,10 @@ def _quota(conn, cfg, iso, warnings):
 def _plans(conn, cfg):
     """Subscription plan per (account, agent) (CONTRACT §2 `plans`): private only, not in public_fields.json."""
     codes = cfg.get("accounts") or {}
-    own_oc = opencode.ACCOUNT if opencode.key(cfg) else None
+    own = _own_accounts(cfg)
     return [{"account": codes.get(a, a), "agent": ag, "plan": p}
             for a, ag, p in conn.execute("SELECT account, agent, plan FROM plans ORDER BY agent, account")
-            if not (own_oc and ag == "opencode" and a != own_oc)]
+            if own.get(ag, a) == a]
 
 
 # ------------------------------------------------------------------------------ code activity

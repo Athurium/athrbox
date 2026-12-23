@@ -1,10 +1,11 @@
-"""Parse Claude Code, Codex, Antigravity, OpenCode and Qoder transcripts into de-duplicated request rows (PLAN §4).
+"""Parse Claude Code, Codex, Antigravity, OpenCode, Qoder and Mistral Vibe transcripts into de-duplicated request rows (PLAN §4).
 
 JSONL files are read incrementally: each file remembers how many bytes were consumed, and
 only complete lines are parsed. A file that shrank or was replaced is re-read from 0;
 its requests are idempotent upserts keyed by message / response id, so re-reading is safe.
 Antigravity keeps one SQLite database per conversation and OpenCode one database for the
-whole machine; a changed database is read whole.
+whole machine; a changed database is read whole. Mistral Vibe keeps only a running total per session,
+so its rows are the growth between two scans.
 """
 import json
 import os
@@ -530,6 +531,62 @@ def qoder_rows(rec, st, born):
                rec.get("sessionId"), rec.get("cwd"), born, prompt - cached, 0, cached, 0, 0, 0)
 
 
+# ---------------------------------------------------------------------------- Mistral Vibe
+# Vibe (3.2.8) deletes its per-request journal as a session grows; what stays is the session's running total
+# in <root>/<session>/listing-summary.json. Subagents are sessions of their own, not part of the parent's
+# total, and a fork starts again from 0, so adding up all sessions counts nothing twice.
+def _vibe_summary(path):
+    """(session id, cwd, model, last activity, [input with cache, output, cached]) or None."""
+    try:
+        entry = json.loads(path.read_text(encoding="utf-8"))["entry"]
+        meta, session = entry["metadata"], entry["session"]
+        u, sid, model = session.get("tokenUsage"), entry["session_id"], meta.get("active_model")
+        ts = datetime.fromtimestamp(session["updatedAt"] / 1000, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        total = [_int(u.get(k)) for k in ("inputTokens", "outputTokens", "cachedInputTokens")] if u else [0, 0, 0]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError):
+        return None
+    if not isinstance(sid, str) or not sid:
+        return None
+    model = "mistral-vibe/" + model if isinstance(model, str) and _MODEL_ID.fullmatch(model) else "other"
+    return sid, meta.get("cwd"), model, ts, total
+
+
+def scan_vibe(conn, roots, stats):
+    """One row per session and scan that found new tokens, dated at the session's last activity.
+    shortcut: requests are counted per scan and a scan's tokens all go to the current model, until Vibe
+    keeps per-request records."""
+    known = {r[0]: r[1:] for r in conn.execute("SELECT path, mtime, size, state FROM files WHERE agent = 'mistral-vibe'")}
+    for root in roots:
+        for path in Path(root).expanduser().glob("*/listing-summary.json"):
+            stats["files"] += 1
+            try:
+                st_ = path.stat()
+            except OSError:
+                continue
+            mtime, size, fstate = known.get(str(path), (None, None, None))
+            if (mtime, size) == (st_.st_mtime, st_.st_size):
+                continue
+            found = _vibe_summary(path)
+            if found is None:                       # half written or another format: try again next scan
+                continue
+            sid, cwd, model, ts, total = found
+            born = _born(st_)
+            inp, out, cached = (max(0, a - b) for a, b in zip(total, json.loads(fstate) if fstate else (0, 0, 0)))
+            if inp or out:
+                cached = min(cached, inp)
+                conn.execute(state.UPSERT, _row(f"v:{sid}:{total[0]}:{total[1]}", "mistral-vibe", ts, model, sid, cwd, born,
+                                                inp - cached, out, cached, 0, 0, 0))
+                stats["rows"] += 1
+            conn.execute(
+                "INSERT INTO files(path, agent, mtime, size, offset, born, state) VALUES(?,?,?,?,?,?,?) "
+                "ON CONFLICT(path) DO UPDATE SET mtime=excluded.mtime, size=excluded.size, "
+                "offset=excluded.offset, born=excluded.born, state=excluded.state",
+                (str(path), "mistral-vibe", st_.st_mtime, st_.st_size, st_.st_size, born, json.dumps(total)))
+            stats["read"] += 1
+            stats["bytes"] += st_.st_size
+    conn.commit()
+
+
 # ---------------------------------------------------------------------------- scanning
 def _files(roots):
     for root in roots:
@@ -538,7 +595,8 @@ def _files(roots):
             yield from root.rglob("*.jsonl")
 
 
-def scan(conn, claude_roots, codex_roots, progress=None, antigravity_roots=(), opencode_db=None, qoder_roots=()):
+def scan(conn, claude_roots, codex_roots, progress=None, antigravity_roots=(), opencode_db=None, qoder_roots=(),
+         vibe_roots=()):
     """Bring the requests table up to date. Returns counters."""
     stats = {"files": 0, "read": 0, "bytes": 0, "rows": 0}
     known = {r[0]: r[1:] for r in conn.execute("SELECT path, mtime, size, offset, state FROM files")}
@@ -603,6 +661,7 @@ def scan(conn, claude_roots, codex_roots, progress=None, antigravity_roots=(), o
     scan_antigravity(conn, antigravity_roots, stats)
     if opencode_db:
         scan_opencode(conn, opencode_db, stats)
+    scan_vibe(conn, vibe_roots, stats)
     return stats
 
 
