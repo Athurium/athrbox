@@ -38,11 +38,17 @@ machine = "rp-03"
 # [opencode_go]
 # key_env = "OPENCODE_GO_KEY"
 
+# Mistral Vibe quota works the same way: set MISTRAL_API_KEY and the hub reads the weekly and monthly
+# limits itself (account "a_mistral_vibe").
+# [mistral]
+# key_env = "MISTRAL_API_KEY"
+
 # AI subscription accounts: the opaque id a probe or the hub reports -> the short code the page shows.
 # A quota account without a code is listed in a warning.
 [accounts]
 "a_1f2e3d4c" = "C"            # e.g. Claude
 "a_opencode_go" = "O"         # the hub's own OpenCode Go source
+"a_mistral_vibe" = "V"        # the hub's own Mistral Vibe source
 
 [docker]                      # container run state, through the bundled socket proxy
 url = "http://docker-proxy:2375"

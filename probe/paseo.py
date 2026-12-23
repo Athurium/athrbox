@@ -49,7 +49,8 @@ _TOKEN = re.compile(r"[A-Za-z0-9._-]{1,40}")
 # an agent the hub does not know rejects the whole report.
 # `antigravity-accounts` is the operator's Paseo plugin: one report per extra Antigravity account.
 SOURCES = {"claude": "claude-code", "codex": "codex", "antigravity": "antigravity",
-           "antigravity-accounts": "antigravity", "opencode-go": "opencode", "opencode": "opencode"}
+           "antigravity-accounts": "antigravity", "opencode-go": "opencode", "opencode": "opencode",
+           "mistral-vibe": "mistral-vibe"}
 # Paseo window id -> the contract's window id, per agent (CONTRACT §1.1 "Quota windows").
 # `rolling` is OpenCode Go's 5-hour limit, `monthly` its billing-cycle allowance (nominal 30 days);
 # the 3p-* Antigravity buckets are not read for the same reason the statusline tap skips them.
@@ -58,6 +59,7 @@ WINDOWS = {
     "codex": {"five_hour": "5h", "weekly": "7d"},
     "antigravity": {"gemini-5h": "5h", "gemini-weekly": "7d", "gemini-monthly": "30d"},
     "opencode": {"rolling": "5h", "weekly": "7d", "monthly": "30d"},
+    "mistral-vibe": {"weekly": "7d", "monthly": "30d"},
 }
 
 

@@ -68,7 +68,7 @@ function normalize(raw){
     generatedAt: str(g.generatedAt), tz: str(g.tz), pricingVersion: str(g.pricingVersion),
     hidden: new Set(Array.isArray(g.hidden) ? g.hidden : []),
     today: {...normDay({...td, date: ''}), hourly: Array.isArray(td.hourly) ? arr(td.hourly).map(h => ({hour: num(h.hour), requests: num(h.requests), costUsd: num(h.costUsd)})) : null},
-    trend: arr(g.trend).map(d => { const cu = obj(d.costUsd); return {date: str(d.date) || '', cc: num(cu['claude-code']), cx: num(cu.codex), ag: num(cu.antigravity), oc: num(cu.opencode), qd: num(cu.qoder)}; }),
+    trend: arr(g.trend).map(d => { const cu = obj(d.costUsd); return {date: str(d.date) || '', cc: num(cu['claude-code']), cx: num(cu.codex), ag: num(cu.antigravity), oc: num(cu.opencode), qd: num(cu.qoder), mv: num(cu['mistral-vibe'])}; }),
     quota: arr(g.quota).map(q => ({account: q.account == null ? '' : String(q.account), agent: str(q.agent) || 'claude-code', window: str(q.window) || '7d',
       usedPct: num(q.usedPct), resetsAt: str(q.resetsAt), sampledAt: str(q.sampledAt), history: arr(q.history).map(h => ({t: str(h.t), usedPct: num(h.usedPct)})).filter(h => h.t)})),
     /* private only (CONTRACT §2 plans): the subscription plan per quota account */
@@ -105,7 +105,7 @@ function normalize(raw){
   if(!D.trend.length && D.ok){
     const today = D.generatedAt ? D.generatedAt.slice(0, 10) : '';
     const ba = Object.fromEntries(D.today.byAgent.map(a => [a.agent, a.costUsd]));
-    D.trend = [{date: today, cc: num(ba['claude-code']), cx: num(ba.codex), ag: num(ba.antigravity), oc: num(ba.opencode), qd: num(ba.qoder)}];
+    D.trend = [{date: today, cc: num(ba['claude-code']), cx: num(ba.codex), ag: num(ba.antigravity), oc: num(ba.opencode), qd: num(ba.qoder), mv: num(ba['mistral-vibe'])}];
   }
   return D;
 }
@@ -207,6 +207,7 @@ G.Tplain = v => v && typeof v === 'object' ? (v.group === 'private' ? t('text.pr
 G.Tkey = v => v && typeof v === 'object' ? (v.group === 'private' ? '\u0000private' : '\u0000masked') : String(v == null ? '' : v);
 G.safeLink = u => typeof u === 'string' && /^https:[/][/][^\s"'<>]+$/.test(u) ? u : null;
 const AGC = '#5fb7b0';   /* Antigravity: --tag-6; violet is taken by weekends */
+const MVC = '#e07a8a';   /* Mistral Vibe: --tag-1 */
 const BLUE = '#6c97d6', HI = '#efeadd', OR = '#dba843', BAD = '#e0645a', OK = '#79b98a', WARN = '#e3894d', VIO = '#a48ee0', DIM = '#a6a297';
 G.C = {BLUE, HI, OR, BAD, OK, WARN, VIO, DIM};
 const COL = G.COL = [BLUE, HI, OR, BAD, OK, WARN, VIO, DIM];
@@ -225,7 +226,8 @@ G.AGENTS = [{id: 'claude-code', label: 'Claude Code', short: 'Claude', cls: 'c-f
   {id: 'codex', label: 'Codex', short: 'Codex', cls: 'c-or', col: OR, k: 'cx'},
   {id: 'antigravity', label: 'Antigravity', short: 'Agy', cls: 'c-ag', col: AGC, k: 'ag'},
   {id: 'opencode', label: 'OpenCode', short: 'OC', cls: 'c-vio', col: VIO, k: 'oc'},
-  {id: 'qoder', label: 'Qoder', short: 'Qoder', cls: 'c-hi', col: HI, k: 'qd'}];
+  {id: 'qoder', label: 'Qoder', short: 'Qoder', cls: 'c-hi', col: HI, k: 'qd'},
+  {id: 'mistral-vibe', label: 'Mistral Vibe', short: 'Vibe', cls: 'c-mv', col: MVC, k: 'mv'}];
 const AGI = a => G.AGENTS.find(x => x.id === a);
 G.AG = a => AGI(a) ? AGI(a).label : esc(a);
 G.agCls = a => AGI(a) ? AGI(a).cls : 'c-dim';   /* an agent this page does not know yet: neutral */
@@ -364,7 +366,7 @@ function art(){
   const cc = req('claude-code'), cx = req('codex'), share = cc + cx ? cc / (cc + cx) : 1;
   const date = F.localDate(D.generatedAt) || (/^\d{4}-\d{2}-\d{2}/.test(D.generatedAt || '') ? D.generatedAt.slice(0, 10) : '');
   const qa = Q.get('art'), pick = /^\d{1,2}$/.test(qa || '') && lib.ENABLED.includes(+qa) ? +qa : null;
-  const A = lib.create(cv, {tok: totTok, share, trend: D.trend.map(d => d.cc + d.cx + d.ag + d.oc + d.qd), cache: totTok > 0 ? TD.cacheHitRate : 1}, {date, art: pick});
+  const A = lib.create(cv, {tok: totTok, share, trend: D.trend.map(d => d.cc + d.cx + d.ag + d.oc + d.qd + d.mv), cache: totTok > 0 ? TD.cacheHitRate : 1}, {date, art: pick});
   if(!A) return null;
   const nn = String(A.id).padStart(2, '0');
   G.capText = () => {
