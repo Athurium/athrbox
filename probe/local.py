@@ -109,9 +109,11 @@ def git_activity(conn, cfg):
 # ------------------------------------------------------------------------------ runtimes
 AGENTS = {"claude-code": ("claude", ["claude", "--version"]), "codex": ("codex", ["codex", "--version"]),
           "antigravity": ("agy", ["agy", "--version"]), "opencode": ("opencode", ["opencode", "--version"]),
-          "qoder": ("qodercli", ["qodercli", "--version"])}
+          "qoder": ("qodercli", ["qodercli", "--version"]),
+          "mistral-vibe": (("vibe", "vibe-acp"), ["vibe", "--version"])}      # vibe-acp: started by an editor or Paseo
 ROOTS = {"claude-code": ("claude_roots", "*.jsonl"), "codex": ("codex_roots", "*.jsonl"),
-         "antigravity": ("antigravity_roots", "*.db"), "qoder": ("qoder_roots", "*.jsonl")}
+         "antigravity": ("antigravity_roots", "*.db"), "qoder": ("qoder_roots", "*.jsonl"),
+         "mistral-vibe": ("vibe_roots", "listing-summary.json")}
 
 
 def _process_names():
@@ -126,7 +128,7 @@ def _process_names():
 
 
 def _count_procs(names, exe):
-    return sum(1 for n in names if n == exe)
+    return sum(1 for n in names if n in (exe if isinstance(exe, tuple) else (exe,)))
 
 
 def _recent_transcripts(roots, within, pattern="*.jsonl"):

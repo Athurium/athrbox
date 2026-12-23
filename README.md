@@ -4,7 +4,7 @@
 
 **A self-hosted dashboard for your AI coding agents' usage, quotas and machines.**
 
-See what Claude Code, Codex, Antigravity, OpenCode and Qoder are doing across all your computers, in one page.
+See what Claude Code, Codex, Antigravity, OpenCode, Qoder and Mistral Vibe are doing across all your computers, in one page.
 You get a full private view behind SSO, and a cleaned-up public snapshot you can share.
 
 **Live public snapshot: [status.warisul.com](https://status.warisul.com)**
@@ -18,13 +18,25 @@ You get a full private view behind SSO, and a cleaned-up public snapshot you can
 | | What | Where it comes from |
 |---|---|---|
 | **AI usage** | Requests, tokens, cache hits and what it would cost at API prices, by day, hour, model and project | A small probe on each computer reads the agents' local logs and session files |
-| **Quotas** | How much of each plan's 5-hour, weekly or monthly limit is used, when it resets, and whether you'll run out first (one row per account) | Paseo's cached usage reports, the agents' own status lines and logs, and OpenCode Go's usage API when you give the hub a read-only key |
+| **Quotas** | How much of each plan's 5-hour, weekly or monthly limit is used, when it resets, and whether you'll run out first (one row per account) | Paseo's cached usage reports, the agents' own status lines and logs, and the OpenCode Go and Mistral APIs when you give the hub a key |
 | **Agents** | Installed versions, running processes and active sessions on each machine | The probe |
 | **Code** | Contribution heatmap, recent commits, which days and hours you work | Local `git log`, plus GitHub or Gitea if you connect them |
 | **Machines** | CPU, memory, disk, uptime and online state, with 24 hours of history | [Beszel](https://beszel.dev), through a read-only account |
 | **Services** | Your containers and uptime monitors, grouped by service | Uptimepage, Beszel and a read-only Docker API |
 
-Qoder CLI shows usage and cost only, with no quota. Its logs contain no token counts, so AthuriumBox works out the input tokens from how full the context window was. Output tokens aren't recorded, so Qoder's real cost is higher than shown.
+### Supported agents
+
+| Agent | Usage and cost | Quota | Quota source |
+|---|---|---|---|
+| Claude Code | yes | 5-hour, weekly | Paseo or its status line |
+| Codex | yes | 5-hour, weekly | Paseo or its logs |
+| Antigravity | yes | 5-hour, weekly | Paseo or its status line |
+| OpenCode | yes | 5-hour, weekly, monthly | OpenCode Go API (`OPENCODE_GO_KEY`), or Paseo |
+| Qoder | estimated | none | – |
+| Mistral Vibe | yes, request counts approximate | weekly, monthly | Mistral API (`MISTRAL_API_KEY`), or Paseo (monthly only for now) |
+
+- **Qoder:** its logs contain no token counts, so AthuriumBox works out the input tokens from how full the context window was. Output tokens aren't recorded, so Qoder's real cost is higher than shown.
+- **Mistral Vibe:** it keeps only a running token total per session, so the probe records how much each total grew since its last scan. Tokens are complete, but the request count is the number of scans that found new usage. If you switch models between two scans, those tokens are priced as the newer model. A Mistral API key can also make paid requests, so keep it only on the hub.
 
 There are five pages: Overview, Usage, Code, Machines and Services. Every panel can be expanded.
 
@@ -48,7 +60,8 @@ Overview, Usage and Machines are from AthuriumBox's own public snapshot; Code an
 ┌───────────────┐  HTTPS via Pangolin ┌────────────────────────────────────────────┐
 │ probe         │ ──────────────────► │ hub: /ingest → SQLite                       │
 │ numbers only, │  link + hub token   │      collectors: Beszel · Uptimepage ·      │
-│ no text       │                     │      Docker · OpenCode Go · GitHub/Gitea    │
+│ no text       │                     │      Docker · OpenCode Go · Mistral ·       │
+│               │                     │      GitHub/Gitea                           │
 └───────────────┘                     │      private view ◄── Pangolin SSO          │
                                       │ publisher: export → redact → gate → push    │
                                       │ docker-socket-proxy                         │
@@ -109,7 +122,7 @@ tests/     unit tests and red-team samples
 
 ## Credits
 
-AthuriumBox started as a fork of [glassbox](https://github.com/hakupao/glassbox) by hakupao (MIT). It has since been reworked for its own setup: Pangolin and Coolify instead of a VPN, Beszel and Uptimepage monitoring, Paseo and OpenCode Go quotas, multiple accounts per agent, its own pricing tables and a new quota view. Much of the code is still glassbox's, and its copyright notice stays in [LICENSE](LICENSE).
+AthuriumBox started as a fork of [glassbox](https://github.com/hakupao/glassbox) by hakupao (MIT). It has since been reworked for its own setup: Pangolin and Coolify instead of a VPN, Beszel and Uptimepage monitoring, Paseo, OpenCode Go and Mistral Vibe quotas, multiple accounts per agent, its own pricing tables and a new quota view. Much of the code is still glassbox's, and its copyright notice stays in [LICENSE](LICENSE).
 
 glassbox got the idea of a private dashboard plus a cleaned-up public snapshot from [iamcheyan/svc-dashboard](https://github.com/iamcheyan/svc-dashboard).
 

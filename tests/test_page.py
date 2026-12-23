@@ -61,7 +61,7 @@ class PageTest(unittest.TestCase):
         models = {m["model"]: m["costUsd"] for m in t["byModel"]}
         self.assertEqual(models, {"claude-opus-5-5": 0.7, "gpt-6-astra": None})   # null only when nothing is priced
         self.assertEqual(t["byProject"], [{"project": "demo", "public": True, "requests": 10, "costUsd": 0.7}])
-        self.assertEqual(p["trend"][-2], {"date": "2026-11-16", "costUsd": {"claude-code": 0.5, "codex": 0.0, "antigravity": 0.0, "opencode": 0.0, "qoder": 0.0}})
+        self.assertEqual(p["trend"][-2], {"date": "2026-11-16", "costUsd": {"claude-code": 0.5, "codex": 0.0, "antigravity": 0.0, "opencode": 0.0, "qoder": 0.0, "mistral-vibe": 0.0}})
         d16 = next(d for d in p["usageDays"] if d["date"] == "2026-11-16")
         self.assertEqual((d16["requests"], d16["sessions"]), (5, 2))
         self.assertEqual(t["cacheHitRate"], round(100 / (10 + 100 + 10), 4))
@@ -96,7 +96,7 @@ class PageTest(unittest.TestCase):
         self.assertEqual(len(tr), 30)
         self.assertEqual(tr[-1]["date"], "2026-11-17")
         self.assertEqual(tr[0]["date"], "2026-10-19")
-        self.assertTrue(all(set(d["costUsd"]) == {"claude-code", "codex", "antigravity", "opencode", "qoder"} for d in tr))
+        self.assertTrue(all(set(d["costUsd"]) == {"claude-code", "codex", "antigravity", "opencode", "qoder", "mistral-vibe"} for d in tr))
         by = {a["agent"]: a["costUsd"] for a in p["today"]["byAgent"]}
         self.assertEqual({a: v for a, v in tr[-1]["costUsd"].items() if v or a in by}, by)
         self.assertAlmostEqual(sum(tr[-1]["costUsd"].values()), p["today"]["costUsd"])
@@ -112,7 +112,7 @@ class PageTest(unittest.TestCase):
     def test_empty_store_still_gives_a_complete_page(self):
         p = self.build()
         self.assertEqual(p["today"]["requests"], 0)
-        self.assertEqual(p["trend"][-1], {"date": "2026-11-17", "costUsd": {"claude-code": 0.0, "codex": 0.0, "antigravity": 0.0, "opencode": 0.0, "qoder": 0.0}})
+        self.assertEqual(p["trend"][-1], {"date": "2026-11-17", "costUsd": {"claude-code": 0.0, "codex": 0.0, "antigravity": 0.0, "opencode": 0.0, "qoder": 0.0, "mistral-vibe": 0.0}})
         for k in ("quota", "activity", "machines", "services", "runtimes", "jobs", "hidden"):
             self.assertEqual(p[k], [], k)
 

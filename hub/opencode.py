@@ -58,8 +58,8 @@ def collect(conn, cfg, now=None):
     return {"windows": len(rows)}
 
 
-def run(conn, cfg):
-    """collect(), but a failure is one line with no secret in it and never stops the other sources."""
+def run(conn, cfg, collect=collect):
+    """collect() (this source's, or hub/mistral.py's), but a failure is one line with no secret in it and never stops the other sources."""
     try:
         return collect(conn, cfg)
     except Exception as e:
