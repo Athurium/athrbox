@@ -300,6 +300,18 @@ class ProbeTest(unittest.TestCase):
 
 
 class UnitTest(unittest.TestCase):
+    def test_deleted_folder_keeps_its_project(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = state.connect(Path(tmp) / "probe.sqlite")
+            self.addCleanup(conn.close)
+            gone, there = str(Path(tmp) / "gone"), str(Path(tmp) / "there")
+            os.mkdir(there)
+            saved = ("p_0123456789ab", "repo", "github.com/o/repo")
+            for cwd in (gone, there):                   # both are due for a recheck (checked = 0)
+                conn.execute("INSERT INTO projects VALUES(?,?,?,?,0)", (cwd, *saved))
+            self.assertEqual(projects.resolve(conn, gone, "A"), saved)
+            self.assertEqual(projects.resolve(conn, there, "A")[0], projects.OTHER)     # still rechecked
+
     def test_normalize_remote(self):
         n = projects.normalize_remote
         self.assertEqual(n("https://user:tok@Example.COM:443/owner/repo.git"), "example.com/owner/repo")
