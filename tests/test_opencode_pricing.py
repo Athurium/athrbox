@@ -49,6 +49,13 @@ class PricingTest(unittest.TestCase):
         self.assertAlmostEqual(pricing.cost("opencode/deepseek-v4.1-flash", t, "2026-12-14T02:00:00Z"),
                                0.12)                                   # Zen has no UTC peak
 
+    def test_direct_deepseek_calls_are_priced_at_the_official_rates(self):
+        off, peak = "2026-12-28T10:52:15Z", "2026-12-28T09:59:59Z"     # Monday, either side of 10:00 UTC
+        t = tokens(167, 57, 80896)
+        self.assertAlmostEqual(pricing.cost("deepseek/deepseek-flash", t, off), 0.000301938)   # what OpenCode recorded
+        self.assertAlmostEqual(pricing.cost("deepseek/deepseek-flash", t, peak), 0.000603876)
+        self.assertAlmostEqual(pricing.cost("deepseek/deepseek-v4-pro", tokens(1_000_000, 1_000_000), off), 2.64)
+
     def test_free_model_costs_zero_and_is_not_unpriced(self):
         t = tokens(1000, 50, 200, 30, 7)
         for model in ("opencode-go/muse-ember-1.1-free", "opencode/muse-ember-1.1-free"):

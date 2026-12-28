@@ -59,7 +59,8 @@ def resolve(conn, cwd, machine, aliases=None):
     if not cwd:
         return OTHER, "other", None
     row = conn.execute("SELECT key, name, remote, checked FROM projects WHERE cwd=?", (cwd,)).fetchone()
-    if row and time.time() - row[3] < RECHECK:
+    # A deleted folder (a finished worktree) can no longer be looked up: keep what was saved.
+    if row and (time.time() - row[3] < RECHECK or not os.path.exists(cwd)):
         return row[:3]
     base = _existing(cwd)
     top = _git(["rev-parse", "--show-toplevel"], str(base)) if base.exists() and str(base) != os.sep else None
